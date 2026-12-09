@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0c0f">
-<title>Agent Manager</title>
+<title>Idlebeat</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <script defer src="app.js"></script>
 </head>
 <body>
 <header class="top">
-  <div class="brand"><img src="icon.svg" alt="" width="22" height="22"><span>Agent Manager</span></div>
+  <div class="brand"><img src="icon.svg" alt="" width="22" height="22"><span>Idlebeat</span></div>
   <div class="conn" id="conn" hidden><span class="dot" id="dot"></span><span id="hostname"></span><span class="sep">·</span><span id="updated">connecting…</span></div>
   <div class="me" id="me" hidden><span id="identity"></span><button class="ghost small" id="logout" type="button">Sign out</button></div>
 </header>
@@ -20,7 +20,7 @@
   <form id="login" class="login" hidden autocomplete="on">
     <div class="login-mark"><img src="icon.svg" alt="" width="44" height="44"></div>
     <h1>Connect to this server</h1>
-    <p class="muted">Paste an account key for this server's Agent Manager.</p>
+    <p class="muted">Paste an account key for this server's Idlebeat.</p>
     <label class="field"><span>Account key</span>
       <input id="key" type="password" required autocomplete="current-password" spellcheck="false" placeholder="Paste your key">
     </label>
@@ -29,7 +29,7 @@
     <button class="primary wide" id="connect">Connect</button>
     <details class="howto"><summary>Where do I get a key?</summary>
       <p>On the server, run:</p>
-      <code>python3 ~/.local/share/agent-manager/server/manager.py account phone --role viewer</code>
+      <code>python3 ~/.local/share/idlebeat/server/manager.py account phone --role viewer</code>
       <p>Use <code>--role operator</code> for an account that can start and stop sessions. The key is printed once.</p>
     </details>
   </form>

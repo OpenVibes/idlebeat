@@ -2,16 +2,24 @@
 set -eu
 cd "$(dirname "$0")/.."
 for tool in python3 tmux tailscale systemctl; do command -v "$tool" >/dev/null; done
-dest="$HOME/.local/share/agent-manager"
+dest="$HOME/.local/share/idlebeat"
+# Up to 0.2.x this was "Agent Manager": stop and remove the old unit (KillMode=process, so the tmux
+# sessions it started keep running). manager.py moves its state folder on first start.
+old="$HOME/.config/systemd/user/agent-manager.service"
+if [ -f "$old" ]; then
+  systemctl --user disable --now agent-manager.service || true
+  rm -f "$old"
+  rm -rf "$HOME/.local/share/agent-manager"
+fi
 mkdir -p "$dest/server" "$dest/web" "$HOME/.config/systemd/user"
 install -m 644 server/manager.py server/discovery.py "$dest/server/"
 install -m 644 web/* "$dest/web/"
-cat > "$HOME/.config/systemd/user/agent-manager.service" <<UNIT
+cat > "$HOME/.config/systemd/user/idlebeat.service" <<UNIT
 [Unit]
-Description=Agent Manager on Tailscale
+Description=Idlebeat on Tailscale
 After=network-online.target
 [Service]
-ExecStart=/usr/bin/env python3 "%h/.local/share/agent-manager/server/manager.py" serve
+ExecStart=/usr/bin/env python3 "%h/.local/share/idlebeat/server/manager.py" serve
 Environment="PATH=$PATH"
 Restart=on-failure
 # Agents launched from the dashboard run in tmux, which lives in this unit's cgroup: only stop the
@@ -23,9 +31,9 @@ UMask=0077
 WantedBy=default.target
 UNIT
 systemctl --user daemon-reload
-systemctl --user enable agent-manager.service
-systemctl --user restart agent-manager.service
-systemctl --user is-active agent-manager.service
+systemctl --user enable idlebeat.service
+systemctl --user restart idlebeat.service
+systemctl --user is-active idlebeat.service
 python3 - <<'CHECK'
 import subprocess
 import time
@@ -36,11 +44,11 @@ opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 for attempt in range(10):
     try:
         with opener.open(f"http://{ip}:8840/", timeout=2) as response:
-            if b"<title>Agent Manager</title>" in response.read(8192):
+            if b"<title>Idlebeat</title>" in response.read(8192):
                 break
     except OSError:
         pass
     time.sleep(1)
 else:
-    raise SystemExit("Dashboard startup failed. Inspect journalctl --user -u agent-manager.service")
+    raise SystemExit("Dashboard startup failed. Inspect journalctl --user -u idlebeat.service")
 CHECK

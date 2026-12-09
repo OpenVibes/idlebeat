@@ -6,15 +6,15 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Release key: android/keystore/key.properties + agent-manager-release.jks (not in git;
-// backup on the PC in ~/.android-keys/agent-manager/). Every update must be signed with it.
+// Release key: android/keystore/key.properties + idlebeat-release.jks (not in git;
+// backup on the PC in ~/.android-keys/idlebeat/). Every update must be signed with it.
 val keyProps = Properties().apply {
     val f = rootProject.file("keystore/key.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
 android {
-    namespace = "dev.openvibes.agent_manager"
+    namespace = "dev.openvibes.idlebeat"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -24,7 +24,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.openvibes.agent_manager"
+        applicationId = "dev.openvibes.idlebeat"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

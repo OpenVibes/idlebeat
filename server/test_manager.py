@@ -52,6 +52,17 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(self.request("/api/sessions", "viewer")[0], 200)
         self.assertEqual(self.request("/api/start", "viewer", {"provider": "claude"})[0], 403)
 
+    def test_state_moves_from_agent_manager(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = Path(tmp, "agent-manager"), Path(tmp, "idlebeat")
+            with patch.object(manager, "STATE", old), patch.object(manager, "OLD_STATE", Path(tmp, "none")):
+                with manager.database() as db:
+                    db.execute("INSERT INTO accounts VALUES ('kept','viewer','d')")
+            with patch.object(manager, "STATE", new), patch.object(manager, "OLD_STATE", old):
+                with manager.database() as db:
+                    self.assertEqual(db.execute("SELECT name FROM accounts").fetchall(), [("kept",)])
+            self.assertFalse(old.exists())
+
     def test_lifecycle(self):
         with patch.object(manager, "tmux") as run, patch.object(manager.shutil, "which", return_value="/bin/codex"):
             self.assertEqual(self.request("/api/start", "operator", {"provider": "bash"})[0], 400)

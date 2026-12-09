@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Agent Manager · every coding agent, on every machine</title>
+<title>Idlebeat · the heartbeat of every coding agent, on every machine</title>
 <meta name="description" content="See every Claude Code, Codex, Gemini CLI and agy session running on your Mac and servers. Which are working, which are idle, where they live. Start and stop them in tmux. Self-hosted, over Tailscale.">
 <meta name="theme-color" content="#0b0c0f">
-<meta property="og:title" content="Agent Manager">
-<meta property="og:description" content="Every coding agent, on every machine. Self-hosted, over Tailscale.">
+<meta property="og:title" content="Idlebeat">
+<meta property="og:description" content="The heartbeat of every coding agent, on every machine. Self-hosted, over Tailscale.">
 <meta property="og:image" content="assets/shots/dashboard.png">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
@@ -17,14 +17,14 @@
 <div class="grain" aria-hidden="true"></div>
 
 <header class="nav">
-  <a class="logo" href="#top"><img src="assets/icon.svg" alt="" width="26" height="26"><span>Agent Manager</span></a>
+  <a class="logo" href="#top"><img src="assets/icon.svg" alt="" width="26" height="26"><span>Idlebeat</span></a>
   <nav aria-label="Sections">
     <a href="#features">Features</a>
     <a href="#screens">Screens</a>
     <a href="#how">How it works</a>
     <a href="#install">Install</a>
   </nav>
-  <a class="gh" href="https://github.com/OpenVibes/agent-manager" aria-label="Agent Manager on GitHub">
+  <a class="gh" href="https://github.com/OpenVibes/idlebeat" aria-label="Idlebeat on GitHub">
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.66 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
     <span>GitHub</span>
   </a>
@@ -35,14 +35,14 @@
   <section class="hero">
     <canvas id="field" aria-hidden="true"></canvas>
     <div class="hero-copy">
-      <p class="pill reveal"><span class="live-dot"></span>Open source · self-hosted · v0.2.0</p>
+      <p class="pill reveal"><span class="live-dot"></span>Open source · self-hosted · v0.3.0</p>
       <h1 class="reveal">Every <span class="swap" id="swap" aria-live="off">Claude Code</span><br>session, on every machine.</h1>
-      <p class="lede reveal">Agent Manager finds the coding agents running on your Mac and your servers, shows which ones are working and where they live, and starts new ones in tmux. Your machines, your tailnet, no cloud.</p>
+      <p class="lede reveal">Idlebeat finds the coding agents running on your Mac and your servers, shows which ones are working and where they live, and starts new ones in tmux. Your machines, your tailnet, no cloud.</p>
       <div class="ctas reveal">
-        <a class="btn primary magnetic" href="https://github.com/OpenVibes/agent-manager/releases/latest/download/Agent-Manager-mac.dmg">
+        <a class="btn primary magnetic" href="https://github.com/OpenVibes/idlebeat/releases/latest/download/Idlebeat-mac.dmg">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 8.4c0-1.6 1.3-2.3 1.4-2.4-.8-1.1-1.9-1.3-2.3-1.3-1-.1-1.9.6-2.4.6s-1.3-.6-2.1-.6C4.7 4.7 3.6 5.3 3 6.4c-1.3 2.2-.3 5.5.9 7.3.6.9 1.3 1.8 2.2 1.8.9 0 1.2-.6 2.3-.6s1.3.6 2.2.6c.9 0 1.5-.9 2.1-1.8.7-1 .9-1.9 1-2-.1 0-1.5-.6-1.5-3.3zM9.6 3.6c.5-.6.8-1.4.7-2.2-.7 0-1.5.5-2 1.1-.4.5-.8 1.3-.7 2.1.8 0 1.5-.4 2-1z"/></svg>
           Download for Mac</a>
-        <a class="btn magnetic" href="https://github.com/OpenVibes/agent-manager/releases/latest/download/Agent-Manager-android.apk">
+        <a class="btn magnetic" href="https://github.com/OpenVibes/idlebeat/releases/latest/download/Idlebeat-android.apk">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.6 5.9l1-1.8a.2.2 0 0 0-.4-.2l-1 1.8A6 6 0 0 0 8 5.1a6 6 0 0 0-3.2.6l-1-1.8a.2.2 0 1 0-.4.2l1 1.8A5.3 5.3 0 0 0 1.6 10h12.8a5.3 5.3 0 0 0-2.8-4.1zM5 8.3a.6.6 0 1 1 0-1.2.6.6 0 0 1 0 1.2zm6 0a.6.6 0 1 1 0-1.2.6.6 0 0 1 0 1.2z"/></svg>
           Android app</a>
         <a class="btn ghost" href="#install">Install a server →</a>
@@ -51,8 +51,8 @@
 
     <!-- a live, made-up dashboard -->
     <div class="stage reveal" id="stage">
-      <div class="window tilt" id="mock" aria-label="Animated example of the Agent Manager dashboard" role="img">
-        <div class="win-bar"><i></i><i></i><i></i><span>Agent Manager · build-box</span></div>
+      <div class="window tilt" id="mock" aria-label="Animated example of the Idlebeat dashboard" role="img">
+        <div class="win-bar"><i></i><i></i><i></i><span>Idlebeat · build-box</span></div>
         <div class="win-body">
           <div class="m-head">
             <div><small>BUILD-BOX</small><b><span class="m-count" id="mCount">6</span> agents running</b><p id="mSub">2 working right now</p></div>
@@ -87,7 +87,7 @@
   <section class="section" id="features">
     <p class="kicker reveal">What you get</p>
     <h2 class="reveal">Stop guessing which terminal has the agent.</h2>
-    <p class="section-lede reveal">You start Claude in one project, Codex in another, a headless run over SSH, and an IDE session you forgot about. Agent Manager puts them in one list, per machine.</p>
+    <p class="section-lede reveal">You start Claude in one project, Codex in another, a headless run over SSH, and an IDE session you forgot about. Idlebeat puts them in one list, per machine.</p>
     <div class="cards">
       <article class="card tilt reveal" style="--c: var(--accent)">
         <div class="ic"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
@@ -174,20 +174,20 @@
       <li class="reveal">
         <span class="n">1</span>
         <div><h3>Get the apps</h3>
-          <p>Download the <a href="https://github.com/OpenVibes/agent-manager/releases/latest/download/Agent-Manager-mac.dmg">Mac app</a> (macOS 14+, Apple silicon and Intel) or the <a href="https://github.com/OpenVibes/agent-manager/releases/latest/download/Agent-Manager-android.apk">Android app</a>. The Mac app shows This Mac right away. It isn't notarised: the first time, right-click it and choose Open.</p></div>
+          <p>Download the <a href="https://github.com/OpenVibes/idlebeat/releases/latest/download/Idlebeat-mac.dmg">Mac app</a> (macOS 14+, Apple silicon and Intel) or the <a href="https://github.com/OpenVibes/idlebeat/releases/latest/download/Idlebeat-android.apk">Android app</a>. The Mac app shows This Mac right away. It isn't notarised: the first time, right-click it and choose Open.</p></div>
       </li>
       <li class="reveal">
         <span class="n">2</span>
         <div><h3>Install the service on a server</h3>
           <p>Any Linux box with Python 3.8+, tmux, systemd and Tailscale. From a clone of the repo:</p>
-          <div class="code"><code>AGENT_MANAGER_HOST=my-server ./install-on-server.command</code><button class="copy" type="button" data-copy="AGENT_MANAGER_HOST=my-server ./install-on-server.command">Copy</button></div>
+          <div class="code"><code>IDLEBEAT_HOST=my-server ./install-on-server.command</code><button class="copy" type="button" data-copy="IDLEBEAT_HOST=my-server ./install-on-server.command">Copy</button></div>
           <p class="muted">It copies the service over SSH, enables it, and prints the server address and a first operator key.</p></div>
       </li>
       <li class="reveal">
         <span class="n">3</span>
         <div><h3>Add the server</h3>
           <p>In the Mac app choose <b>Add server…</b>, or open the address in a browser or the phone app, and paste the key. More keys, read-only ones too:</p>
-          <div class="code"><code>python3 ~/.local/share/agent-manager/server/manager.py account phone --role viewer</code><button class="copy" type="button" data-copy="python3 ~/.local/share/agent-manager/server/manager.py account phone --role viewer">Copy</button></div></div>
+          <div class="code"><code>python3 ~/.local/share/idlebeat/server/manager.py account phone --role viewer</code><button class="copy" type="button" data-copy="python3 ~/.local/share/idlebeat/server/manager.py account phone --role viewer">Copy</button></div></div>
       </li>
     </ol>
     <div class="try reveal">
@@ -199,16 +199,16 @@
   <section class="final">
     <h2 class="reveal">Know what your agents are up to.</h2>
     <div class="ctas reveal">
-      <a class="btn primary magnetic" href="https://github.com/OpenVibes/agent-manager/releases/latest">Download v0.2.0</a>
-      <a class="btn ghost" href="https://github.com/OpenVibes/agent-manager">Star on GitHub</a>
+      <a class="btn primary magnetic" href="https://github.com/OpenVibes/idlebeat/releases/latest">Download v0.3.0</a>
+      <a class="btn ghost" href="https://github.com/OpenVibes/idlebeat">Star on GitHub</a>
     </div>
   </section>
 </main>
 
 <footer class="foot">
-  <div class="logo"><img src="assets/icon.svg" alt="" width="20" height="20"><span>Agent Manager</span></div>
+  <div class="logo"><img src="assets/icon.svg" alt="" width="20" height="20"><span>Idlebeat</span></div>
   <p>MIT licensed. Part of <a href="https://github.com/OpenVibes">OpenVibes</a>. Not affiliated with Anthropic, OpenAI or Google.</p>
-  <a href="https://github.com/OpenVibes/agent-manager">GitHub</a>
+  <a href="https://github.com/OpenVibes/idlebeat">GitHub</a>
 </footer>
 </body>
 </html>

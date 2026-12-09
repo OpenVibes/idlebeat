@@ -5,7 +5,7 @@ import 'dashboard.dart' if (dart.library.js_interop) 'dashboard_web.dart';
 
 void main() => runApp(
   MaterialApp(
-    title: 'Agent Manager',
+    title: 'Idlebeat',
     theme: ThemeData(
       colorSchemeSeed: const Color(0xff83c4a4),
       brightness: Brightness.dark,
@@ -75,7 +75,7 @@ class _HostsState extends State<Hosts> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Agent Manager')),
+    appBar: AppBar(title: const Text('Idlebeat')),
     body: ListView(
       padding: const EdgeInsets.all(22),
       children: [

@@ -101,5 +101,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def serve(port):
-    print(f"Agent Manager demo on http://127.0.0.1:{port}/  (key: {KEY})", flush=True)
+    print(f"Idlebeat demo on http://127.0.0.1:{port}/  (key: {KEY})", flush=True)
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

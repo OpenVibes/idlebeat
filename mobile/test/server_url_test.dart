@@ -1,4 +1,4 @@
-import 'package:agent_manager/server_url.dart';
+import 'package:idlebeat/server_url.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

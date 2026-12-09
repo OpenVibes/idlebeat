@@ -59,7 +59,7 @@ function ago(ms) {
 function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 function errorText(e) {
   const m = e?.message || String(e);
-  return /load failed|failed to fetch|networkerror/i.test(m) ? "Can't reach the server. Check Tailscale and the Agent Manager service." : m;
+  return /load failed|failed to fetch|networkerror/i.test(m) ? "Can't reach the server. Check Tailscale and the Idlebeat service." : m;
 }
 function sameHost() { return data?.os === 'macos' ? 'this Mac' : (data?.host || 'this server'); }
 
@@ -168,7 +168,7 @@ function show() {
   set($('hostname'), local ? 'This Mac' : data.host);
   set($('identity'), data.account + ' · ' + (data.role === 'operator' ? 'operator' : 'view only'));
   set($('where'), local ? 'This Mac · ' + data.host : data.host);
-  document.title = (data.sessions.length ? data.sessions.length + ' running · ' : '') + (local ? 'This Mac' : data.host) + ' · Agent Manager';
+  document.title = (data.sessions.length ? data.sessions.length + ' running · ' : '') + (local ? 'This Mac' : data.host) + ' · Idlebeat';
   $('start').hidden = !local && data.role !== 'operator';
   render();
 }

@@ -16,13 +16,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from discovery import TOOLS, installed, inventory, linux, output
 
-STATE = Path.home() / ".local/state/agent-manager"
+STATE = Path.home() / ".local/state/idlebeat"
+OLD_STATE = Path.home() / ".local/state/agent-manager"   # before the rename to Idlebeat (0.3.0)
 WEB = Path(__file__).resolve().parents[1] / "web"
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css"), "/icon.svg": ("icon.svg", "image/svg+xml")}
 
 
 def database():
+    if not STATE.exists() and OLD_STATE.is_dir() and STATE.parent == OLD_STATE.parent:
+        OLD_STATE.rename(STATE)   # keep accounts and keys from 0.2.x
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     db = sqlite3.connect(STATE / "accounts.db")
     db.execute("CREATE TABLE IF NOT EXISTS accounts (name TEXT PRIMARY KEY, role TEXT, digest TEXT UNIQUE)")

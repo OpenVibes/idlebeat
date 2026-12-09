@@ -23,10 +23,17 @@ func serverURL(_ text: String) -> URL? {
 /// Account keys per server, kept in a 0600 file in Application Support (like the key files the installer writes).
 enum Keys {
     static var file: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Agent Manager", isDirectory: true)
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = support.appendingPathComponent("Idlebeat", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        return dir.appendingPathComponent("keys.json")
+        let file = dir.appendingPathComponent("keys.json")
+        // Up to 0.2.x the app was "Agent Manager": carry its keys over once.
+        let old = support.appendingPathComponent("Agent Manager/keys.json")
+        if !FileManager.default.fileExists(atPath: file.path), FileManager.default.fileExists(atPath: old.path) {
+            try? FileManager.default.copyItem(at: old, to: file)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        }
+        return file
     }
     static func all() -> [String: String] {
         guard let d = try? Data(contentsOf: file), let m = try? JSONDecoder().decode([String: String].self, from: d) else { return [:] }
@@ -110,7 +117,7 @@ struct Dashboard: NSViewRepresentable {
             proc.terminationHandler = { task in
                 DispatchQueue.main.async {
                     if task.terminationStatus == 0 { replyHandler(true, nil) }
-                    else { replyHandler(nil, "Terminal didn't open. Allow Agent Manager to control Terminal in System Settings → Privacy & Security → Automation.") }
+                    else { replyHandler(nil, "Terminal didn't open. Allow Idlebeat to control Terminal in System Settings → Privacy & Security → Automation.") }
                 }
             }
             do { try proc.run() } catch { replyHandler(nil, error.localizedDescription) }
@@ -159,7 +166,7 @@ struct Dashboard: NSViewRepresentable {
             div{max-width:420px;padding:32px;border:1px solid #23272f;border-radius:16px;background:#121419}
             h2{margin:0 0 8px;font-size:20px;letter-spacing:-.02em}p{margin:0 0 10px;color:#9097a3}code{color:#c6f36b;font:12.5px ui-monospace,monospace}
             </style></head><body><div><h2>Can't reach \(where_)</h2>
-            <p>Check that Tailscale is connected on this Mac and that the Agent Manager service is running on the server.</p>
+            <p>Check that Tailscale is connected on this Mac and that the Idlebeat service is running on the server.</p>
             <p>Then press <code>⌘R</code> to reconnect.</p><p><code>\(error.localizedDescription.replacingOccurrences(of: "<", with: "&lt;"))</code></p></div></body></html>
             """
             webView.loadHTMLString(html, baseURL: nil)
@@ -180,7 +187,7 @@ struct Dashboard: NSViewRepresentable {
             }
             // Give the page the key saved for this server, so it never asks again after the first sign-in.
             var key = Keys.get(server.absoluteString)
-            if let snap = ProcessInfo.processInfo.environment["AGENTMANAGER_SNAPSHOT_TOKEN"] { key = snap }
+            if let snap = ProcessInfo.processInfo.environment["IDLEBEAT_SNAPSHOT_TOKEN"] { key = snap }
             if let key, let json = try? JSONSerialization.data(withJSONObject: [key]), let arr = String(data: json, encoding: .utf8) {
                 let js = "try{if(!localStorage.getItem('account')&&!sessionStorage.getItem('account'))localStorage.setItem('account',\(arr)[0])}catch(e){}"
                 ucc.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -206,6 +213,11 @@ final class Store: ObservableObject {
     @Published var servers: [Server] = [] { didSet { save() } }
     init() {
         let d = UserDefaults.standard
+        // Up to 0.2.x the bundle id was dev.openvibes.agentmanager: bring its saved servers along once.
+        if d.data(forKey: "serverList") == nil, let old = UserDefaults(suiteName: "dev.openvibes.agentmanager") {
+            if let data = old.data(forKey: "serverList") { d.set(data, forKey: "serverList") }
+            if let sel = old.string(forKey: "selected"), d.string(forKey: "selected") == nil { d.set(sel, forKey: "selected") }
+        }
         if let data = d.data(forKey: "serverList"), let list = try? JSONDecoder().decode([Server].self, from: data) {
             servers = list
         } else if let old = d.string(forKey: "servers") {   // 0.1.0 kept bare URLs, one per line
@@ -224,10 +236,10 @@ struct Home: View {
     @State private var name = ""
     @State private var key = ""
     @State private var error = ""
-    let snapshot = ProcessInfo.processInfo.environment["AGENTMANAGER_SNAPSHOT"]
+    let snapshot = ProcessInfo.processInfo.environment["IDLEBEAT_SNAPSHOT"]
 
     var current: Server? {
-        if let s = ProcessInfo.processInfo.environment["AGENTMANAGER_SNAPSHOT_SERVER"] { return Server(url: s, name: "Snapshot") }
+        if let s = ProcessInfo.processInfo.environment["IDLEBEAT_SNAPSHOT_SERVER"] { return Server(url: s, name: "Snapshot") }
         return store.servers.first { $0.url == selected }
     }
 
@@ -261,7 +273,7 @@ struct Home: View {
             .navigationSplitViewColumnWidth(min: 190, ideal: 220)
         } detail: {
             Dashboard(server: current.flatMap { URL(string: $0.url) }, onReady: snapshot.map { path in { view in
-                if let js = ProcessInfo.processInfo.environment["AGENTMANAGER_SNAPSHOT_JS"] {
+                if let js = ProcessInfo.processInfo.environment["IDLEBEAT_SNAPSHOT_JS"] {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { view.evaluateJavaScript(js) }
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
@@ -288,7 +300,7 @@ struct Home: View {
         .sheet(isPresented: $adding) {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Add a server").font(.title2.bold())
-                Text("A machine running the Agent Manager service, reached over Tailscale.").foregroundStyle(.secondary)
+                Text("A machine running the Idlebeat service, reached over Tailscale.").foregroundStyle(.secondary)
                 Form {
                     TextField("Address", text: $address, prompt: Text("100.x.y.z:8840"))
                     TextField("Name", text: $name, prompt: Text("Home server"))
@@ -317,9 +329,9 @@ struct Home: View {
     }
 }
 
-@main struct AgentManager: App {
+@main struct Idlebeat: App {
     var body: some Scene {
-        WindowGroup("Agent Manager") {
+        WindowGroup("Idlebeat") {
             Home().frame(minWidth: 760, minHeight: 500).preferredColorScheme(.dark)
                 .background(WindowLook())
         }
@@ -334,7 +346,7 @@ struct WindowLook: NSViewRepresentable {
         let v = NSView()
         DispatchQueue.main.async {
             v.window?.backgroundColor = backdrop
-            if let s = ProcessInfo.processInfo.environment["AGENTMANAGER_SNAPSHOT_SIZE"] {
+            if let s = ProcessInfo.processInfo.environment["IDLEBEAT_SNAPSHOT_SIZE"] {
                 let p = s.split(separator: "x").compactMap { Double($0) }
                 if p.count == 2 { v.window?.setContentSize(NSSize(width: p[0], height: p[1])) }
             }

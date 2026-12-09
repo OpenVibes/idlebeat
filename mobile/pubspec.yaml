@@ -1,7 +1,7 @@
-name: agent_manager
-description: Connect to your Agent Manager servers over Tailscale.
+name: idlebeat
+description: Connect to your Idlebeat servers over Tailscale.
 publish_to: none
-version: 0.2.0+2
+version: 0.3.0+3
 environment:
   sdk: ^3.12.0
 dependencies:
