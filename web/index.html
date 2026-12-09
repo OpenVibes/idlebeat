@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0c0f">
+<title>Agent Manager</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icon.svg" alt="" width="22" height="22"><span>Agent Manager</span></div>
+  <div class="conn" id="conn" hidden><span class="dot" id="dot"></span><span id="hostname"></span><span class="sep">·</span><span id="updated">connecting…</span></div>
+  <div class="me" id="me" hidden><span id="identity"></span><button class="ghost small" id="logout" type="button">Sign out</button></div>
+</header>
+
+<main>
+  <form id="login" class="login" hidden autocomplete="on">
+    <div class="login-mark"><img src="icon.svg" alt="" width="44" height="44"></div>
+    <h1>Connect to this server</h1>
+    <p class="muted">Paste an account key for this server's Agent Manager.</p>
+    <label class="field"><span>Account key</span>
+      <input id="key" type="password" required autocomplete="current-password" spellcheck="false" placeholder="Paste your key">
+    </label>
+    <label class="check"><input type="checkbox" id="remember" checked><span>Remember on this device</span></label>
+    <p class="error" id="loginError" role="alert"></p>
+    <button class="primary wide" id="connect">Connect</button>
+    <details class="howto"><summary>Where do I get a key?</summary>
+      <p>On the server, run:</p>
+      <code>python3 ~/.local/share/agent-manager/server/manager.py account phone --role viewer</code>
+      <p>Use <code>--role operator</code> for an account that can start and stop sessions. The key is printed once.</p>
+    </details>
+  </form>
+
+  <section id="board" hidden>
+    <div class="banner" id="banner" hidden role="status"></div>
+    <div class="hero">
+      <div>
+        <p class="eyebrow" id="where"></p>
+        <h1><span class="count" id="total">0</span> <span id="totalWord">agents running</span></h1>
+        <p class="sub" id="sub"></p>
+      </div>
+      <button class="primary" id="start" type="button" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>New session</button>
+    </div>
+
+    <div class="chips" id="chips" role="group" aria-label="Filter by agent"></div>
+
+    <div class="toolbar">
+      <label class="search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+        <input type="search" id="filter" placeholder="Search folder, PID, tmux, app…" aria-label="Search sessions" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+      <div class="seg" role="group" aria-label="Group sessions">
+        <button type="button" data-group="folder" aria-pressed="true">By folder</button>
+        <button type="button" data-group="none" aria-pressed="false">List</button>
+      </div>
+      <button class="ghost icon" id="refresh" type="button" title="Refresh (R)" aria-label="Refresh"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.55M13 2.5V5h-2.5"/></svg></button>
+    </div>
+
+    <div id="rows" class="rows" aria-live="polite"></div>
+    <div id="empty" class="empty" hidden></div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<dialog id="launch">
+  <form method="dialog" id="launchForm">
+    <h2>New session</h2>
+    <p class="muted" id="launchHelp"></p>
+    <fieldset class="agents" id="agentPick"><legend>Agent</legend></fieldset>
+    <label class="field" id="folderField"><span>Folder</span>
+      <input id="folder" list="folders" spellcheck="false" autocomplete="off">
+      <datalist id="folders"></datalist>
+    </label>
+    <p class="hint" id="folderHint"></p>
+    <div class="actions"><button class="ghost" value="cancel" formnovalidate>Cancel</button><button class="primary" value="start" id="launchGo">Start session</button></div>
+  </form>
+</dialog>
+
+<dialog id="confirm">
+  <form method="dialog">
+    <h2>Stop this session?</h2>
+    <p class="muted" id="target"></p>
+    <div class="actions"><button class="ghost" value="cancel">Keep running</button><button class="danger" value="stop">Stop session</button></div>
+  </form>
+</dialog>
+</body>
+</html>

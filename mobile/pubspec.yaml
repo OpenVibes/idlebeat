@@ -1,0 +1,23 @@
+name: agent_manager
+description: Connect to your Agent Manager servers over Tailscale.
+publish_to: none
+version: 0.2.0+2
+environment:
+  sdk: ^3.12.0
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.5.6
+  webview_flutter: ^4.9.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/fonts/LICENSE.txt
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf

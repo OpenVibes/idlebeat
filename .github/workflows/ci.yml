@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Server and web (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Tests
+        run: python -m unittest discover -s server -v
+      - name: Shell and JavaScript syntax
+        run: |
+          for f in server/install.sh install-on-server.command macos/build.sh; do bash -n "$f"; done
+          for f in web/app.js site/main.js; do node --check "$f"; done
+      - name: Demo server answers
+        run: |
+          python server/manager.py demo --port 8841 &
+          for i in $(seq 20); do curl -sf http://127.0.0.1:8841/ >/dev/null && break; sleep 0.3; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8841/api/sessions)" = 401
+          curl -sf -H 'Authorization: Bearer demo' http://127.0.0.1:8841/api/sessions | python -c 'import json,sys; assert json.load(sys.stdin)["sessions"]'
+
+  macos:
+    name: Mac app builds
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: macos/build.sh
