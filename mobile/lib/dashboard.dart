@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 void openServer(BuildContext context, Uri url) => Navigator.of(
@@ -24,12 +25,17 @@ class _DashboardState extends State<Dashboard> {
         NavigationDelegate(
           onNavigationRequest: (req) {
             final u = Uri.tryParse(req.url);
-            return u != null &&
-                    u.scheme == widget.url.scheme &&
-                    u.host == widget.url.host &&
-                    u.port == widget.url.port
-                ? NavigationDecision.navigate
-                : NavigationDecision.prevent;
+            final own = u != null &&
+                u.scheme == widget.url.scheme &&
+                u.host == widget.url.host &&
+                u.port == widget.url.port;
+            if (own && u.path.startsWith('/dl/')) {
+              // Files from agents and exported chats: signed, short-lived
+              // links the phone's browser can download.
+              launchUrl(u, mode: LaunchMode.externalApplication);
+              return NavigationDecision.prevent;
+            }
+            return own ? NavigationDecision.navigate : NavigationDecision.prevent;
           },
           onWebResourceError: (e) {
             if (mounted && e.isForMainFrame != false) {

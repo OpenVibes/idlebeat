@@ -85,6 +85,24 @@ struct Dashboard: NSViewRepresentable {
             }
             switch message.name {
             case "startAgent": startAgent(message.body, replyHandler)
+            case "conversation":
+                let body = message.body as? [String: Any] ?? [:]
+                guard let row = body["row"] else { replyHandler(nil, "No session"); return }
+                python("conversation.py", ["read", json(row), body["subagent"] as? String ?? ""]) { result, error in replyHandler(result, error) }
+            case "exportConvo":
+                let body = message.body as? [String: Any] ?? [:]
+                guard let row = body["row"] as? [String: Any] else { replyHandler(nil, "No session"); return }
+                let folder = URL(fileURLWithPath: row["cwd"] as? String ?? "").lastPathComponent
+                let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate, .withTime])
+                    .replacingOccurrences(of: ":", with: "")
+                let name = "\(row["provider"] as? String ?? "session")-\(folder.isEmpty ? "session" : folder)-\(stamp).md"
+                let target = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0].appendingPathComponent(name)
+                python("conversation.py", ["export", json(row), target.path]) { _, error in
+                    if let error { replyHandler(nil, error); return }
+                    NSWorkspace.shared.activateFileViewerSelecting([target])
+                    replyHandler(target.path, nil)
+                }
+            case "handoff": handoff(message.body, replyHandler)
             case "reveal":
                 guard let path = message.body as? String, FileManager.default.fileExists(atPath: path) else {
                     replyHandler(nil, "Folder not found"); return
@@ -92,6 +110,59 @@ struct Dashboard: NSViewRepresentable {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
                 replyHandler(true, nil)
             default: inventory(replyHandler)
+            }
+        }
+
+        func json(_ value: Any) -> String {
+            guard let data = try? JSONSerialization.data(withJSONObject: value) else { return "{}" }
+            return String(data: data, encoding: .utf8) ?? "{}"
+        }
+
+        /// Runs one of the bundled Python helpers and hands its JSON answer back to the page.
+        func python(_ script: String, _ args: [String], _ done: @escaping (Any?, String?) -> Void) {
+            let path = Bundle.main.resourceURL!.appendingPathComponent(script)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let proc = Process(), pipe = Pipe()
+                proc.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+                proc.arguments = [path.path] + args
+                proc.standardOutput = pipe
+                proc.standardError = FileHandle.nullDevice
+                do {
+                    try proc.run()
+                    let bytes = pipe.fileHandleForReading.readDataToEndOfFile()
+                    proc.waitUntilExit()
+                    let result = try? JSONSerialization.jsonObject(with: bytes)
+                    let failure = (result as? [String: Any])?["error"] as? String
+                    DispatchQueue.main.async {
+                        if proc.terminationStatus == 0, let result { done(result, nil) }
+                        else { done(nil, failure ?? "Could not read this session's conversation.") }
+                    }
+                } catch {
+                    DispatchQueue.main.async { done(nil, "Python 3 (Xcode command-line tools) is needed for this.") }
+                }
+            }
+        }
+
+        /// Continue a session elsewhere: fork it (Claude Code, Codex) or write hand-over notes and start another CLI.
+        func handoff(_ body: Any, _ replyHandler: @escaping (Any?, String?) -> Void) {
+            let payload = body as? [String: Any] ?? [:]
+            guard let row = payload["row"] as? [String: Any], let tool = payload["provider"] as? String, tools.contains(tool),
+                  let cwd = row["cwd"] as? String, !cwd.isEmpty else { replyHandler(nil, "Unknown session"); return }
+            let note = (payload["note"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if payload["mode"] as? String == "fork" {
+                python("conversation.py", ["read", json(row)]) { result, error in
+                    let session = (result as? [String: Any])?["session"] as? String ?? ""
+                    guard error == nil, !session.isEmpty, ["claude", "codex"].contains(tool), tool == row["provider"] as? String else {
+                        replyHandler(nil, error ?? "Only Claude Code and Codex sessions can be forked"); return
+                    }
+                    let args = tool == "claude" ? ["--resume", session, "--fork-session"] : ["fork", session]
+                    self.startAgent(["provider": tool, "cwd": cwd, "args": args, "prompt": note], replyHandler)
+                }
+                return
+            }
+            python("conversation.py", ["handoff", json(row), note]) { result, error in
+                guard let prompt = (result as? [String: Any])?["prompt"] as? String else { replyHandler(nil, error ?? "Hand-over failed"); return }
+                self.startAgent(["provider": tool, "cwd": cwd, "prompt": prompt], replyHandler)
             }
         }
 
@@ -107,7 +178,11 @@ struct Dashboard: NSViewRepresentable {
             guard FileManager.default.fileExists(atPath: folder, isDirectory: &isDir), isDir.boolValue else {
                 replyHandler(nil, "That folder doesn't exist on this Mac"); return
             }
-            let command = "cd " + shellQuote(folder) + " && " + tool
+            var args = (payload["args"] as? [String]) ?? []
+            if let prompt = payload["prompt"] as? String, !prompt.isEmpty {
+                args += ["claude", "codex"].contains(tool) ? [prompt] : ["-i", prompt]
+            }
+            let command = "cd " + shellQuote(folder) + " && " + ([tool] + args.map(shellQuote)).joined(separator: " ")
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
             proc.arguments = ["-e", "tell application \"Terminal\" to do script " + appleScriptString(command),
@@ -149,7 +224,13 @@ struct Dashboard: NSViewRepresentable {
             let url = action.request.url
             if url?.absoluteString == "about:blank" { decisionHandler(.allow); return }
             if let server {
-                decisionHandler(url?.host == server.host && url?.port == server.port && url?.scheme == server.scheme ? .allow : .cancel)
+                let own = url?.host == server.host && url?.port == server.port && url?.scheme == server.scheme
+                if own, let url, url.path.hasPrefix("/dl/") {
+                    // Downloads and previews of files from agents: signed, short-lived links the browser can open.
+                    NSWorkspace.shared.open(url)
+                    decisionHandler(.cancel); return
+                }
+                decisionHandler(own ? .allow : .cancel)
             } else {
                 decisionHandler(url?.isFileURL == true ? .allow : .cancel)
             }
@@ -178,7 +259,7 @@ struct Dashboard: NSViewRepresentable {
         let config = WKWebViewConfiguration()
         let ucc = config.userContentController
         if server == nil {
-            for name in ["inventory", "startAgent", "reveal", "copy"] {
+            for name in ["inventory", "startAgent", "reveal", "copy", "conversation", "exportConvo", "handoff"] {
                 ucc.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: name)
             }
         } else if let server {
@@ -192,6 +273,12 @@ struct Dashboard: NSViewRepresentable {
                 let js = "try{if(!localStorage.getItem('account')&&!sessionStorage.getItem('account'))localStorage.setItem('account',\(arr)[0])}catch(e){}"
                 ucc.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             }
+        }
+        if ProcessInfo.processInfo.environment["IDLEBEAT_SNAPSHOT"] != nil {
+            // Snapshot windows are never on screen, where WebKit doesn't run CSS animations: show end states.
+            let css = "*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important}"
+            ucc.addUserScript(WKUserScript(source: "document.addEventListener('DOMContentLoaded',()=>{const s=document.createElement('style');s.textContent='\(css)';document.head.append(s)})",
+                                           injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         let view = WKWebView(frame: .zero, configuration: config)
         view.setValue(false, forKey: "drawsBackground")

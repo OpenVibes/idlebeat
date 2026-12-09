@@ -13,7 +13,9 @@
 <header class="top">
   <div class="brand"><img src="icon.svg" alt="" width="22" height="22"><span>Idlebeat</span></div>
   <div class="conn" id="conn" hidden><span class="dot" id="dot"></span><span id="hostname"></span><span class="sep">·</span><span id="updated">connecting…</span></div>
-  <div class="me" id="me" hidden><span id="identity"></span><button class="ghost small" id="logout" type="button">Sign out</button></div>
+  <div class="me" id="me" hidden>
+    <button class="ghost icon inbox-btn" id="inboxBtn" type="button" hidden title="Files and notes from your agents" aria-label="Files from your agents"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 9.5 4 3.5h8l1.5 6M2.5 9.5v3h11v-3M2.5 9.5h3.2l.8 1.5h3l.8-1.5h3.2"/></svg><span class="badge" id="inboxBadge" hidden></span></button>
+    <span id="identity"></span><button class="ghost small" id="logout" type="button">Sign out</button></div>
 </header>
 
 <main>
@@ -74,7 +76,71 @@
       <datalist id="folders"></datalist>
     </label>
     <p class="hint" id="folderHint"></p>
+    <label class="field"><span>First prompt <em>optional</em></span>
+      <textarea id="firstPrompt" rows="3" spellcheck="true" placeholder="What should it work on?"></textarea>
+    </label>
     <div class="actions"><button class="ghost" value="cancel" formnovalidate>Cancel</button><button class="primary" value="start" id="launchGo">Start session</button></div>
+  </form>
+</dialog>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="panel" id="panel" hidden aria-labelledby="pTitle">
+  <header class="p-head">
+    <span class="swatch big" id="pSwatch"></span>
+    <div class="p-titles"><h2 id="pTitle"></h2><p id="pSub"></p></div>
+    <div class="state" id="pState"><span class="bars"><i></i><i></i><i></i></span><span></span></div>
+    <button class="ghost icon" id="pClose" type="button" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+  </header>
+  <div class="p-bar">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="chat">Chat</button>
+      <button type="button" role="tab" data-tab="screen" id="tabScreen">Terminal</button>
+      <button type="button" role="tab" data-tab="subs" id="tabSubs">Subagents <span class="n" id="subCount"></span></button>
+    </div>
+    <div class="p-btns">
+      <button class="ghost small" id="pExport" type="button" title="Download the conversation as Markdown">Export</button>
+      <button class="ghost small" id="pHandoff" type="button" title="Start a new session with this conversation, in this CLI or another one">Continue elsewhere</button>
+    </div>
+  </div>
+  <div class="limit" id="pLimit" hidden role="status"><span id="pLimitText"></span><button class="small" id="pLimitGo" type="button">Continue in another CLI</button></div>
+  <div class="p-body" id="pBody">
+    <div id="chat" class="chat" role="log" aria-live="polite"></div>
+    <div id="screenTab" class="screen-tab" hidden>
+      <pre id="screen" tabindex="0"></pre>
+      <div class="keys" id="keys" role="group" aria-label="Send a key"></div>
+    </div>
+    <div id="subs" class="subs" hidden></div>
+  </div>
+  <form class="composer" id="composer" hidden>
+    <textarea id="msg" rows="1" spellcheck="true" aria-label="Message"></textarea>
+    <div class="c-row">
+      <button type="button" class="ghost small" id="askFile" title="Ask the agent to send you a file through Idlebeat">Request a file</button>
+      <span class="c-hint">Enter to send · Shift+Enter for a new line</span>
+      <button class="primary small" id="sendBtn">Send</button>
+    </div>
+  </form>
+  <p class="readonly" id="readonly" hidden></p>
+</aside>
+
+<aside class="panel" id="inboxPanel" hidden aria-labelledby="iTitle">
+  <header class="p-head">
+    <div class="p-titles"><h2 id="iTitle">From your agents</h2><p>Files and notes agents sent with Idlebeat's MCP tools.</p></div>
+    <button class="ghost icon" id="iClose" type="button" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+  </header>
+  <div class="p-body"><div id="inboxList" class="inbox"></div></div>
+</aside>
+
+<dialog id="handoff">
+  <form method="dialog">
+    <h2>Continue elsewhere</h2>
+    <p class="muted" id="hoHelp"></p>
+    <fieldset class="agents" id="hoPick"><legend>Continue in</legend></fieldset>
+    <fieldset class="modes" id="hoModes"><legend>Context</legend>
+      <label class="mode" id="hoFork"><input type="radio" name="hoMode" value="fork"><span><b>Fork with the full conversation</b><small id="hoForkHelp">A new session of the same CLI with everything so far.</small></span></label>
+      <label class="mode"><input type="radio" name="hoMode" value="handoff" checked><span><b>Hand over the conversation</b><small>Idlebeat writes it to <code>.idlebeat/</code> in the project (git-ignored) and the new agent reads it first.</small></span></label>
+    </fieldset>
+    <label class="field"><span>Anything to add <em>optional</em></span><textarea id="hoNote" rows="2" placeholder="For example: the tests in api/ still fail"></textarea></label>
+    <div class="actions"><button class="ghost" value="cancel" formnovalidate>Cancel</button><button class="primary" value="go" id="hoGo">Start session</button></div>
   </form>
 </dialog>
 

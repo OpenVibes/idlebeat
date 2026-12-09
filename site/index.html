@@ -35,9 +35,9 @@
   <section class="hero">
     <canvas id="field" aria-hidden="true"></canvas>
     <div class="hero-copy">
-      <p class="pill reveal"><span class="live-dot"></span>Open source · self-hosted · v0.3.0</p>
+      <p class="pill reveal"><span class="live-dot"></span>Open source · self-hosted · v0.4.0</p>
       <h1 class="reveal">Every <span class="swap" id="swap" aria-live="off">Claude Code</span><br>session, on every machine.</h1>
-      <p class="lede reveal">Idlebeat finds the coding agents running on your Mac and your servers, shows which ones are working and where they live, and starts new ones in tmux. Your machines, your tailnet, no cloud.</p>
+      <p class="lede reveal">Idlebeat finds the coding agents running on your Mac and your servers, shows which ones are working and what you asked them, lets you chat with them from your phone, and hands a session to another CLI when one hits its limit. Your machines, your tailnet, no cloud.</p>
       <div class="ctas reveal">
         <a class="btn primary magnetic" href="https://github.com/OpenVibes/idlebeat/releases/latest/download/Idlebeat-mac.dmg">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 8.4c0-1.6 1.3-2.3 1.4-2.4-.8-1.1-1.9-1.3-2.3-1.3-1-.1-1.9.6-2.4.6s-1.3-.6-2.1-.6C4.7 4.7 3.6 5.3 3 6.4c-1.3 2.2-.3 5.5.9 7.3.6.9 1.3 1.8 2.2 1.8.9 0 1.2-.6 2.3-.6s1.3.6 2.2.6c.9 0 1.5-.9 2.1-1.8.7-1 .9-1.9 1-2-.1 0-1.5-.6-1.5-3.3zM9.6 3.6c.5-.6.8-1.4.7-2.2-.7 0-1.5.5-2 1.1-.4.5-.8 1.3-.7 2.1.8 0 1.5-.4 2-1z"/></svg>
@@ -80,7 +80,7 @@
     <div class="stat reveal"><b data-count="4">4</b><p>agent CLIs recognised</p></div>
     <div class="stat reveal"><b><span data-count="7">7</span>s</b><p>live refresh</p></div>
     <div class="stat reveal"><b data-count="0">0</b><p>dependencies on the server: plain Python 3</p></div>
-    <div class="stat reveal"><b data-count="0">0</b><p>prompts ever leave the machine</p></div>
+    <div class="stat reveal"><b data-count="0">0</b><p>clouds between you and your agents</p></div>
   </section>
 
   <!-- features -->
@@ -117,7 +117,22 @@
       <article class="card tilt reveal" style="--c: var(--accent)">
         <div class="ic"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg></div>
         <h3>Keys, not passwords</h3>
-        <p>Each server issues its own account keys: viewers look, operators start and stop. Revoke one and it stops working on the next request.</p>
+        <p>Each server issues its own account keys: viewers look, operators chat, start and stop, agents only send files. Revoke one and it stops working on the next request.</p>
+      </article>
+      <article class="card tilt reveal" style="--c: var(--claude)">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></div>
+        <h3>Chat with any session</h3>
+        <p>Open a session to read what you asked and what it answered, from the CLI's own transcript. Send the next prompt from your phone; it's typed into the session's tmux pane. Subagents get their own tab.</p>
+      </article>
+      <article class="card tilt reveal" style="--c: var(--codex)">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></div>
+        <h3>Files from your agents</h3>
+        <p>An MCP server lets agents send you a file, a folder or a note. It lands in the app's inbox with a short-lived signed download link.</p>
+      </article>
+      <article class="card tilt reveal" style="--c: var(--gemini)">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 12h12M12 6l6 6-6 6M20 5v14"/></svg></div>
+        <h3>Continue elsewhere</h3>
+        <p>Hit a usage limit? Fork the session in the same CLI, or hand the conversation to another one. Export any session as Markdown.</p>
       </article>
     </div>
   </section>
@@ -128,11 +143,19 @@
     <h2 class="reveal">One dashboard. Mac, phone or any browser.</h2>
     <div class="filter reveal" role="tablist" aria-label="Screens">
       <button role="tab" aria-selected="true" data-shot="dashboard">Dashboard</button>
+      <button role="tab" aria-selected="false" data-shot="chat">Chat</button>
+      <button role="tab" aria-selected="false" data-shot="subagents">Subagents</button>
+      <button role="tab" aria-selected="false" data-shot="inbox">Files</button>
+      <button role="tab" aria-selected="false" data-shot="handoff">Continue elsewhere</button>
       <button role="tab" aria-selected="false" data-shot="phone">Phone</button>
       <button role="tab" aria-selected="false" data-shot="new-session">New session</button>
     </div>
     <div class="shots reveal">
       <figure class="shot show" data-shot="dashboard"><img src="assets/shots/dashboard.png" alt="The dashboard: seven agents on demo-server, grouped by project folder, with working and idle states" loading="lazy" width="2144" height="1616"></figure>
+      <figure class="shot" data-shot="chat"><img src="assets/shots/chat.png" alt="A Claude Code session open beside the list: the user's prompts, the agent's replies and a message box" loading="lazy" width="2344" height="1656"></figure>
+      <figure class="shot" data-shot="subagents"><img src="assets/shots/subagents.png" alt="The Subagents tab: one subagent done, one running, with their task and model" loading="lazy" width="2344" height="1656"></figure>
+      <figure class="shot" data-shot="inbox"><img src="assets/shots/inbox.png" alt="Files and notes agents sent with Idlebeat's MCP tools, with Download buttons" loading="lazy" width="2344" height="1656"></figure>
+      <figure class="shot" data-shot="handoff"><img src="assets/shots/handoff.png" alt="Continue elsewhere: a Codex session at its usage limit handed over to Claude Code" loading="lazy" width="2344" height="1656"></figure>
       <figure class="shot phone" data-shot="phone"><div class="phone-frame"><img src="assets/shots/phone.png" alt="The dashboard on a phone-sized screen" loading="lazy" width="1064" height="1742"></div></figure>
       <figure class="shot" data-shot="new-session"><img src="assets/shots/new-session.png" alt="Starting a new session: pick Claude Code, Codex, Gemini CLI or agy, and a folder" loading="lazy" width="1744" height="1416"></figure>
     </div>
@@ -160,7 +183,7 @@
       <svg class="wire" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20 H1000"/><path class="pulse" d="M0 20 H1000"/></svg>
     </div>
     <div class="points">
-      <div class="point reveal"><b>Metadata only.</b> The scanner reads which program runs, in which folder, for how long. It never reads prompts, arguments or files.</div>
+      <div class="point reveal"><b>Stays on your machines.</b> Chats are read from each CLI's own transcript on that machine, only for operator keys, and only travel over your tailnet. Viewer keys see the list and nothing else.</div>
       <div class="point reveal"><b>Tailnet only.</b> The service refuses to start without a Tailscale address and never listens on your LAN or the internet.</div>
       <div class="point reveal"><b>Survives restarts.</b> Sessions it launched keep running when the service restarts or updates.</div>
     </div>
@@ -199,7 +222,7 @@
   <section class="final">
     <h2 class="reveal">Know what your agents are up to.</h2>
     <div class="ctas reveal">
-      <a class="btn primary magnetic" href="https://github.com/OpenVibes/idlebeat/releases/latest">Download v0.3.0</a>
+      <a class="btn primary magnetic" href="https://github.com/OpenVibes/idlebeat/releases/latest">Download v0.4.0</a>
       <a class="btn ghost" href="https://github.com/OpenVibes/idlebeat">Star on GitHub</a>
     </div>
   </section>

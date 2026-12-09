@@ -279,6 +279,12 @@ def installed():
 if __name__ == "__main__":
     import json
     home = str(Path.home())
+    rows = inventory(mac() if sys.platform == "darwin" else linux())
+    try:
+        import conversation   # the newest prompt and running subagents of each session (bundled with the Mac app)
+        for row in rows:
+            row.update(conversation.glance(row))
+    except ImportError:
+        pass
     print(json.dumps(dict(host=socket.gethostname().split(".")[0], account="", role="local", home=home,
-                          os="macos" if sys.platform == "darwin" else "linux",
-                          sessions=inventory(mac() if sys.platform == "darwin" else linux()))))
+                          os="macos" if sys.platform == "darwin" else "linux", sessions=rows)))
