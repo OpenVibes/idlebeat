@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification icon: the Idlebeat prompt mark, one colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="64" android:viewportHeight="64">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="6"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M12,20 L22,30 L12,40" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M30,17h22a3,3 0 0 1 0,6h-22a3,3 0 0 1 0,-6z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M30,27h14a3,3 0 0 1 0,6h-14a3,3 0 0 1 0,-6z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M30,37h18a3,3 0 0 1 0,6h-18a3,3 0 0 1 0,-6z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M15,46h35a3,3 0 0 1 0,6h-35a3,3 0 0 1 0,-6z" />
+</vector>

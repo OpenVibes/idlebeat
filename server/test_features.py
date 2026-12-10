@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import conversation
+import events
 import manager
 import test_manager
 
@@ -195,3 +196,79 @@ class FeatureServerTest(test_manager.ServerTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EventsTest(test_manager.ServerTest):
+    def setUp(self):
+        super().setUp()
+        events.reset()
+
+    def row(self, pid=1, provider="codex", active=False):
+        return dict(pid=pid, provider=provider, cwd="/w", tmux="codex-aaaaaa", active=active)
+
+    def test_cpu_judged_turns(self):
+        w = events.Watcher(detail=lambda row: dict(text="All tests pass.", title="fix"))
+        self.assertEqual(w.observe([self.row()], now=0), [])                  # first look: nothing is news
+        self.assertEqual(w.observe([self.row(active=True)], now=10), [])
+        self.assertEqual(w.observe([self.row(active=True)], now=25), [])
+        self.assertEqual(w.observe([self.row()], now=35), [])                 # quiet, but inside the hold
+        done = w.observe([self.row()], now=50)
+        self.assertEqual([(e["kind"], e["text"], e["worked"]) for e in done], [("finished", "All tests pass.", 15)])
+        self.assertEqual(w.observe([self.row(active=True)], now=60), [])     # a blip too short to notify about
+        self.assertEqual(w.observe([self.row()], now=90), [])
+        kinds = [e["kind"] for e in w.observe([self.row(pid=2)], now=100)]
+        self.assertEqual(sorted(kinds), ["ended", "started"])
+
+    def test_claude_status_limit_and_waiting(self):
+        status = {"s": "idle"}
+        w = events.Watcher(status=lambda row: status["s"], detail=lambda row: dict(limit="You've hit your limit", text="x"))
+        claude = self.row(provider="claude")
+        w.observe([claude], now=0)
+        status["s"] = "busy"
+        w.observe([claude], now=10)
+        w.observe([claude], now=30)
+        status["s"] = "idle"
+        self.assertEqual([(e["kind"], e["text"]) for e in w.observe([claude], now=40)], [("limit", "You've hit your limit")])
+        status["s"] = "waiting"
+        self.assertEqual([e["kind"] for e in w.observe([claude], now=50)], ["waiting"])
+        self.assertEqual(w.observe([claude], now=60), [])                     # said once, not every scan
+
+    def test_quick_claude_turns_between_scans(self):
+        state = {"s": "idle", "t": 1}
+        w = events.Watcher(status=lambda row: state["s"], stamp=lambda row: state["t"],
+                           detail=lambda row: dict(text="pong", at=100))
+        claude = self.row(provider="claude")
+        w.observe([claude], now=0)
+        self.assertEqual(w.observe([claude], now=5), [])
+        state["t"] = 2                          # busy and idle again, all between two scans
+        self.assertEqual([(e["kind"], e["text"]) for e in w.observe([claude], now=10)], [("finished", "pong")])
+        self.assertEqual(w.observe([claude], now=15), [])
+        # A new session that answered its first prompt before the first look still counts...
+        fresh = dict(claude, pid=2, age=20)
+        self.assertEqual(sorted(e["kind"] for e in w.observe([claude, fresh], now=110)), ["finished", "started"])
+        # ...but a resumed one whose last reply is older than the process doesn't.
+        resumed = dict(claude, pid=3, age=5)
+        self.assertEqual([e["kind"] for e in w.observe([claude, fresh, resumed], now=500)], ["started"])
+
+    def test_feed_endpoint(self):
+        first = json.loads(self.request("/api/events", "operator")[1])
+        self.assertEqual(first["events"], [])
+        events.emit("note", id="abc", text="secret plan")
+        events.emit("finished", pid=1, provider="claude", cwd="/w", tmux="", title="t", text="done")
+        seen = json.loads(self.request("/api/events?since=%d&boot=%s" % (first["seq"], first["boot"]), "operator")[1])
+        self.assertEqual([e["kind"] for e in seen["events"]], ["note", "finished"])
+        again = json.loads(self.request("/api/events?since=%d&boot=%s" % (seen["seq"], seen["boot"]), "operator")[1])
+        self.assertEqual(again["events"], [])
+        viewer = json.loads(self.request("/api/events?since=0&boot=" + first["boot"], "viewer")[1])
+        self.assertEqual([(e["kind"], e["text"]) for e in viewer["events"]], [("finished", "")])
+        restarted = json.loads(self.request("/api/events?since=99&boot=old", "operator")[1])
+        self.assertEqual(len(restarted["events"]), 2)
+        self.assertEqual(self.request("/api/events", "")[0], 401)
+
+    def test_mcp_note_is_an_event(self):
+        with manager.database() as db:
+            db.execute("INSERT INTO accounts VALUES ('agents','agent',?)", (manager.digest("agent"),))
+        call = {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "send_note", "arguments": {"text": "Build finished"}}}
+        self.request("/mcp", "agent", call)
+        feed = events.since(0, events.BOOT)
+        self.assertEqual([(e["kind"], e["text"], e["sender"]) for e in feed["events"]], [("note", "Build finished", "agents")])

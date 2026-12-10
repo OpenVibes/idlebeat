@@ -41,12 +41,19 @@ It recognises `claude`, `codex`, `gemini` and `agy` (Antigravity CLI), including
 | | |
 |---|---|
 | **Mac app** | `Idlebeat-mac.dmg` from [Releases](https://github.com/OpenVibes/idlebeat/releases/latest). macOS 14+, Apple silicon and Intel. Shows **This Mac** with no setup, plus any servers you add. Ad-hoc signed, not notarised: right-click → Open the first time. |
-| **Android app** | `Idlebeat-android.apk` from [Releases](https://github.com/OpenVibes/idlebeat/releases/latest). Add a server's Tailscale address, sign in with a key. |
+| **Android app** | `Idlebeat-android.apk` from [Releases](https://github.com/OpenVibes/idlebeat/releases/latest). Native (Kotlin + Jetpack Compose, 3 MB, Android 10+): every server's sessions, chat, terminal, subagents, files, and **notifications** when an agent finishes, needs you, hits a limit or sends a file. Reply right from the notification. |
 | **Browser** | Open `http://<server tailscale ip>:8840` on any device in your tailnet. |
 
-<p align="center"><img src="site/assets/shots/phone.png" width="300" alt="The dashboard on a phone"></p>
+<p align="center">
+  <img src="site/assets/shots/android-board.png" width="24%" alt="The Android app: agents on a server, grouped by folder">
+  <img src="site/assets/shots/android-chat.png" width="24%" alt="A chat with a Claude Code session on the phone">
+  <img src="site/assets/shots/android-notification.png" width="24%" alt="Notifications: an agent needs you, one finished, one hit its usage limit, a file arrived">
+  <img src="site/assets/shots/android-handoff.png" width="24%" alt="Continue elsewhere on the phone">
+</p>
 
 **Mac app:** **Add server…** saves a server's address, a name and (optionally) its key, so you sign in once. Control-click a server to forget its key or remove it. ⌘R reconnects. In **This Mac**, **New session** opens the agent in Terminal in the folder you pick, and **Open folder** shows a session's folder in Finder. Click a session there to read its chat, subagents and export it; sessions on the Mac run in Terminal or an editor, so they're read-only, and **Continue elsewhere** opens the new session in Terminal.
+
+**Android app:** add a server with its Tailscale address and a key, or open a pairing link (below). Keys are stored encrypted with Android's Keystore. Tap a session for its chat; long lists group by folder, filter by agent and search. **Settings** picks which notifications you get and how quickly (below).
 
 **Keyboard** (all clients): `/` search, `n` new session, `r` refresh, `Esc` close a panel.
 
@@ -59,6 +66,20 @@ Click a session (operator key) to open it.
 - **Subagents** lists the Claude Code subagents of a session, with their task, model, and whether they're still running; open one to read its conversation. *Ask to stop* sends the parent a prompt; subagents can't be killed from outside.
 - **Export** downloads the conversation as Markdown (the Mac app saves it to Downloads).
 - **Continue elsewhere** starts a new tmux session in the same folder. *Fork* (Claude Code and Codex, same CLI) resumes a copy of the session with the full conversation (`claude --resume … --fork-session`, `codex fork`). *Hand over* writes the conversation to `.idlebeat/handoff-*.md` in the project (with a `.gitignore` of its own) and starts any CLI with a prompt to read it and carry on. When a session shows a usage-limit message, a banner offers this.
+
+### Notifications
+
+Each server keeps a short feed of what changed, `GET /api/events`: a session **finished** its turn, **needs you** (Claude Code asks for permission or an answer), hit its **usage limit**, sent a **file** or a **note**, **started** or **ended**. A thread in the service scans every 5 seconds. Claude Code says itself when it is busy or waiting, so a turn that started and ended between two scans still counts; the other CLIs are judged by CPU. The feed lives in memory, and viewer keys get it without the text.
+
+The Android app reads it in the background about every 15 minutes (Android decides the exact time), or every 15 seconds with **Live watch** on (an ongoing notification shows "2 working, 1 needs you, 4 idle"). Nothing goes through Google or any push service: the phone asks your server directly over Tailscale. **Reply** on a "finished" or "needs you" notification types your answer into the session, like the chat does.
+
+### Pairing a phone
+
+```sh
+python3 ~/.local/share/idlebeat/server/manager.py account phone --role operator --link
+```
+
+prints a key and an `idlebeat://add?server=…&key=…` link. Turn the link into a QR code (any QR tool) and scan it with the phone's camera: the app opens with the server filled in and asks you to confirm.
 
 ### Files from your agents (MCP)
 
@@ -122,7 +143,8 @@ The real dashboard with made-up sessions that switch between working and idle, m
  Phone app                         ├─ discovery.py reads /proc: exe, cwd, tty, CPU, memory, mount namespace
  Browser                           ├─ tmux: which pane a session is in; prompts are pasted into it
                                    ├─ conversation.py reads each CLI's own transcript files
- Agent CLIs ── POST /mcp ────────▶ └─ inbox: files and notes from send_file / send_note
+ Agent CLIs ── POST /mcp ────────▶ ├─ inbox: files and notes from send_file / send_note
+                                   └─ events.py: what changed, for notifications (GET /api/events)
 ```
 
 - **Working** means the agent and its child processes used more than 5% CPU in the last refresh; the dashboard keeps it for 20 seconds so it doesn't flicker. It's a hint: an agent waiting on a slow model reply can read as idle.
@@ -136,14 +158,15 @@ server/   manager.py (HTTP API, accounts, tmux, MCP, inbox), discovery.py (proce
           conversation.py (transcripts, export, handoff), demo.py, install.sh, tests
 web/      the dashboard: index.html, style.css, app.js, no build step (served by the server, bundled in the Mac app)
 macos/    App.swift (SwiftUI + WKWebView), build.sh, make-icon.py
-mobile/   Flutter app (server list + the server's dashboard in a WebView)
+android/  the Android app: Kotlin + Jetpack Compose, no WebView (Logic.kt has the unit-tested parts)
 site/     the website (GitHub Pages), no build step
 ```
 
 - Tests: `python3 -m unittest discover -s server -v` (Python 3.8+, any OS).
 - Mac app: `macos/build.sh` writes a universal `dist/Idlebeat.app`; `macos/build.sh --dmg` adds `dist/Idlebeat-<version>.dmg`. Needs the Xcode command-line tools. `python3 macos/make-icon.py` redraws the icon (Pillow).
 - Layout check without screen recording: `open -n -W --env IDLEBEAT_SNAPSHOT=/tmp/x.png --env IDLEBEAT_SNAPSHOT_SIZE=1300x860 --env IDLEBEAT_SNAPSHOT_SERVER=http://127.0.0.1:8841/ --env IDLEBEAT_SNAPSHOT_TOKEN=demo "dist/Idlebeat.app"` with the demo running. Launch it through `open`: started directly from a shell it gets no window.
-- Android: from `mobile/`, `flutter build apk --release`. Release builds need your own key in `mobile/android/keystore/` (`key.properties` with `storeFile`, `storePassword`, `keyAlias`, `keyPassword`); they never fall back to the debug key.
+- Android: `android/build.sh test|debug|release` (JDK 17+ and the Android SDK; `release` writes `android/dist/Idlebeat-<version>.apk`). Release builds need your own key in `android/keystore/` (`key.properties` with `storeFile`, `storePassword`, `keyAlias`, `keyPassword`); they never fall back to the debug key.
+- Android layout checks: debug builds accept any server address and take test extras, for example `adb shell am start -n dev.openvibes.idlebeat/.MainActivity --es test_server http://10.0.2.2:8841 --es test_key demo --es test_open chat:41207` (also `board`, `terminal:<pid>`, `subs:<pid>`, `inbox`, `settings`, `new`, `handoff:<pid>`, `servers`, `add`). `IDLEBEAT_DEMO_EVENTS=0` stops the demo's made-up notifications (default: one every 20 s).
 
 ## License
 

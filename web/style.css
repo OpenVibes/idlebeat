@@ -11,6 +11,7 @@
   --accent: #c6f36b;
   --accent-ink: #11160a;
   --danger: #ff6b5e;
+  --waiting: #ffc45c;
   --claude: #f08a5d;
   --codex: #5fd4c4;
   --gemini: #7aa8ff;
@@ -126,6 +127,9 @@ kbd { border: 1px solid var(--line-2); border-radius: 5px; padding: 0 6px; color
 .tag.jail { color: #d9c7ff; border-color: rgba(185, 156, 255, .35); }
 .state { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .state.on { color: var(--text); }
+.state.wait { color: var(--text); }
+.state.wait .bars i { background: var(--waiting); height: 7px; }
+.needs { color: var(--waiting); }
 .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; width: 14px; }
 .bars i { width: 3px; height: 3px; border-radius: 1px; background: var(--faint); }
 .state.on .bars i { background: var(--accent); animation: bar .9s var(--ease) infinite alternate; }

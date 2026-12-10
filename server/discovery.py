@@ -284,6 +284,10 @@ if __name__ == "__main__":
         import conversation   # the newest prompt and running subagents of each session (bundled with the Mac app)
         for row in rows:
             row.update(conversation.glance(row))
+            if row.get("provider") == "claude":   # Claude Code's own busy / idle / waiting
+                status = (conversation.claude_state(row) or {}).get("status")
+                if status:
+                    row["status"] = status
     except ImportError:
         pass
     print(json.dumps(dict(host=socket.gethostname().split(".")[0], account="", role="local", home=home,

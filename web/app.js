@@ -18,7 +18,13 @@ let token = local ? '' : sessionStorage.getItem('account') || localStorage.getIt
 const rowEls = new Map();
 const busySeen = new Map();  // pid -> last time it was over the CPU threshold
 const HOLD = 20000;          // stay "Working" this long after the last busy sample, so the state doesn't flicker
-function busy(r) { const t = busySeen.get(r.pid); return !!t && Date.now() - t < HOLD; }
+// Claude Code reports its own status (busy, idle, or waiting for you); the other CLIs are judged by CPU.
+function needs(r) { return !!r.status && r.status !== 'busy' && r.status !== 'idle'; }
+function busy(r) {
+  if (r.status === 'busy') return true;
+  if (r.status === 'idle' || needs(r)) return false;
+  const t = busySeen.get(r.pid); return !!t && Date.now() - t < HOLD;
+}
 let layoutKey = '';
 
 /* ---------- helpers ---------- */
@@ -266,8 +272,10 @@ function rowFor(r) {
   set(x.prompt, r.prompt || '');
   x.prompt.title = r.prompt || '';
   const on = busy(r);
+  const wait = needs(r);
   x.state.classList.toggle('on', on);
-  set(x.stateText, on ? 'Working' : 'Idle');
+  x.state.classList.toggle('wait', wait);
+  set(x.stateText, on ? 'Working' : wait ? 'Needs you' : 'Idle');
   set(x.pct, r.cpu >= 0.5 ? Math.round(r.cpu) + '%' : '');
   x.state.title = 'CPU of the agent and its child processes: ' + (r.cpu ?? 0) + '% (Working = over 5% in the last 20 s)';
   const place = r.tmux ? 'tmux · ' + r.tmux : r.where || (r.terminal ? 'Terminal' : 'Background process');
@@ -299,15 +307,18 @@ function rowFor(r) {
 function render() {
   if (!data) return;
   const all = data.sessions, rows = visible();
-  const working = all.filter(busy).length;
+  const working = all.filter(busy).length, waiting = all.filter(needs).length;
   countTo(all.length);
   set($('totalWord'), all.length === 1 ? 'agent running' : 'agents running');
   const sub = $('sub');
   sub.replaceChildren();
   if (all.length) {
     const folders = new Set(all.map(r => r.cwd)).size, inFolders = ' in ' + plural(folders, 'folder', 'folders') + '.';
-    if (working) sub.append(el('b', '', working + ' working'), document.createTextNode(' right now, ' + (all.length - working) + ' idle,' + inFolders));
-    else sub.textContent = (all.length === 1 ? 'Idle' : 'All idle') + ' right now,' + inFolders;
+    if (working || waiting) {
+      sub.append(el('b', '', working + ' working'), document.createTextNode(' right now, '));
+      if (waiting) sub.append(el('span', 'needs', waiting + ' need' + (waiting === 1 ? 's' : '') + ' you'), document.createTextNode(', '));
+      sub.append(document.createTextNode((all.length - working - waiting) + ' idle,' + inFolders));
+    } else sub.textContent = (all.length === 1 ? 'Idle' : 'All idle') + ' right now,' + inFolders;
   } else sub.textContent = 'Nothing is running on ' + sameHost() + ' right now.';
   renderChips();
 
@@ -543,9 +554,10 @@ function updatePanelHead() {
   const row = rowByPid(cur.pid);
   if (!row) return;
   $('pSub').textContent = tilde(row.cwd) + ' · ' + (row.tmux ? 'tmux ' + row.tmux : row.where || MODES[row.mode] || '');
-  const on = busy(row);
+  const on = busy(row), wait = needs(row);
   $('pState').classList.toggle('on', on);
-  $('pState').lastChild.textContent = on ? 'Working' : 'Idle';
+  $('pState').classList.toggle('wait', wait);
+  $('pState').lastChild.textContent = on ? 'Working' : wait ? 'Needs you' : 'Idle';
 }
 
 function showTab(tab) {

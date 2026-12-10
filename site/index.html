@@ -35,9 +35,9 @@
   <section class="hero">
     <canvas id="field" aria-hidden="true"></canvas>
     <div class="hero-copy">
-      <p class="pill reveal"><span class="live-dot"></span>Open source · self-hosted · v0.4.0</p>
+      <p class="pill reveal"><span class="live-dot"></span>Open source · self-hosted · v0.5.0</p>
       <h1 class="reveal">Every <span class="swap" id="swap" aria-live="off">Claude Code</span><br>session, on every machine.</h1>
-      <p class="lede reveal">Idlebeat finds the coding agents running on your Mac and your servers, shows which ones are working and what you asked them, lets you chat with them from your phone, and hands a session to another CLI when one hits its limit. Your machines, your tailnet, no cloud.</p>
+      <p class="lede reveal">Idlebeat finds the coding agents running on your Mac and your servers, shows which ones are working and what you asked them, lets you chat with them from your phone, taps you on the shoulder when one finishes or needs you, and hands a session to another CLI when one hits its limit. Your machines, your tailnet, no cloud.</p>
       <div class="ctas reveal">
         <a class="btn primary magnetic" href="https://github.com/OpenVibes/idlebeat/releases/latest/download/Idlebeat-mac.dmg">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 8.4c0-1.6 1.3-2.3 1.4-2.4-.8-1.1-1.9-1.3-2.3-1.3-1-.1-1.9.6-2.4.6s-1.3-.6-2.1-.6C4.7 4.7 3.6 5.3 3 6.4c-1.3 2.2-.3 5.5.9 7.3.6.9 1.3 1.8 2.2 1.8.9 0 1.2-.6 2.3-.6s1.3.6 2.2.6c.9 0 1.5-.9 2.1-1.8.7-1 .9-1.9 1-2-.1 0-1.5-.6-1.5-3.3zM9.6 3.6c.5-.6.8-1.4.7-2.2-.7 0-1.5.5-2 1.1-.4.5-.8 1.3-.7 2.1.8 0 1.5-.4 2-1z"/></svg>
@@ -97,12 +97,12 @@
       <article class="card tilt reveal" style="--c: var(--claude)">
         <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 18v-4M9 18V8M14 18v-7M19 18V5"/></svg></div>
         <h3>Working or idle</h3>
-        <p>CPU of the agent and its tools tells you which sessions are busy right now and which are waiting for you.</p>
+        <p>Claude Code says itself when it is busy or waiting for you; for the other CLIs, CPU of the agent and its tools tells you which sessions are busy right now.</p>
       </article>
       <article class="card tilt reveal" style="--c: var(--codex)">
         <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 9l3 2.5L7 14M12 14h5"/></svg></div>
         <h3>Where it lives</h3>
-        <p>Terminal, VS Code, Antigravity, the Claude app, an SSH login or a tmux session. One-shot runs are marked too.</p>
+        <p>Terminal, VS Code, Antigravity, the Claude app, an SSH login or a tmux session. One-shot and sandboxed runs are marked too.</p>
       </article>
       <article class="card tilt reveal" style="--c: var(--gemini)">
         <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
@@ -110,9 +110,9 @@
         <p>Pick an agent and a folder; it starts in a fresh tmux session you can attach to from anywhere. Stop it when you're done.</p>
       </article>
       <article class="card tilt reveal" style="--c: var(--agy)">
-        <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/></svg></div>
-        <h3>Sandbox aware</h3>
-        <p>Agents running in their own mount namespace (bubblewrap, a jail) get a Sandboxed tag, so you know what they can see.</p>
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg></div>
+        <h3>Notifications on your phone</h3>
+        <p>The native Android app tells you when an agent finishes, needs you, hits its limit or sends a file. Reply from the notification. No push service: the phone asks your server.</p>
       </article>
       <article class="card tilt reveal" style="--c: var(--accent)">
         <div class="ic"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg></div>
@@ -147,7 +147,8 @@
       <button role="tab" aria-selected="false" data-shot="subagents">Subagents</button>
       <button role="tab" aria-selected="false" data-shot="inbox">Files</button>
       <button role="tab" aria-selected="false" data-shot="handoff">Continue elsewhere</button>
-      <button role="tab" aria-selected="false" data-shot="phone">Phone</button>
+      <button role="tab" aria-selected="false" data-shot="phone">Android</button>
+      <button role="tab" aria-selected="false" data-shot="notify">Notifications</button>
       <button role="tab" aria-selected="false" data-shot="new-session">New session</button>
     </div>
     <div class="shots reveal">
@@ -156,7 +157,8 @@
       <figure class="shot" data-shot="subagents"><img src="assets/shots/subagents.png" alt="The Subagents tab: one subagent done, one running, with their task and model" loading="lazy" width="2344" height="1656"></figure>
       <figure class="shot" data-shot="inbox"><img src="assets/shots/inbox.png" alt="Files and notes agents sent with Idlebeat's MCP tools, with Download buttons" loading="lazy" width="2344" height="1656"></figure>
       <figure class="shot" data-shot="handoff"><img src="assets/shots/handoff.png" alt="Continue elsewhere: a Codex session at its usage limit handed over to Claude Code" loading="lazy" width="2344" height="1656"></figure>
-      <figure class="shot phone" data-shot="phone"><div class="phone-frame"><img src="assets/shots/phone.png" alt="The dashboard on a phone-sized screen" loading="lazy" width="1064" height="1742"></div></figure>
+      <figure class="shot phone" data-shot="phone"><div class="phone-frame"><img src="assets/shots/android-board.png" alt="The Android app: agents on a server, grouped by folder, working or idle" loading="lazy" width="720" height="1607"></div></figure>
+      <figure class="shot phone" data-shot="notify"><div class="phone-frame"><img src="assets/shots/android-notification.png" alt="Android notifications: an agent needs you, one finished, one hit its usage limit, a file arrived" loading="lazy" width="720" height="1607"></div></figure>
       <figure class="shot" data-shot="new-session"><img src="assets/shots/new-session.png" alt="Starting a new session: pick Claude Code, Codex, Gemini CLI or agy, and a folder" loading="lazy" width="1744" height="1416"></figure>
     </div>
     <p class="caption">Screenshots use the built-in demo server, with made-up projects.</p>
@@ -209,7 +211,7 @@
       <li class="reveal">
         <span class="n">3</span>
         <div><h3>Add the server</h3>
-          <p>In the Mac app choose <b>Add server…</b>, or open the address in a browser or the phone app, and paste the key. More keys, read-only ones too:</p>
+          <p>In the Mac app choose <b>Add server…</b>, add it in the Android app (or open a pairing link from <code>account … --link</code>), or open the address in a browser, and paste the key. More keys, read-only ones too:</p>
           <div class="code"><code>python3 ~/.local/share/idlebeat/server/manager.py account phone --role viewer</code><button class="copy" type="button" data-copy="python3 ~/.local/share/idlebeat/server/manager.py account phone --role viewer">Copy</button></div></div>
       </li>
     </ol>
@@ -222,7 +224,7 @@
   <section class="final">
     <h2 class="reveal">Know what your agents are up to.</h2>
     <div class="ctas reveal">
-      <a class="btn primary magnetic" href="https://github.com/OpenVibes/idlebeat/releases/latest">Download v0.4.0</a>
+      <a class="btn primary magnetic" href="https://github.com/OpenVibes/idlebeat/releases/latest">Download v0.5.0</a>
       <a class="btn ghost" href="https://github.com/OpenVibes/idlebeat">Star on GitHub</a>
     </div>
   </section>

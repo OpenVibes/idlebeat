@@ -15,15 +15,17 @@ import socket
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import conversation
+import events
 from discovery import TOOLS, installed, inventory, linux, output
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 STATE = Path.home() / ".local/state/idlebeat"
 OLD_STATE = Path.home() / ".local/state/agent-manager"   # before the rename to Idlebeat (0.3.0)
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -162,9 +164,45 @@ def inbox(unseen_only=False):
     return out
 
 
+def claude_status(row):
+    """Claude Code's own view of a session: busy, idle, or waiting for the user. None for the other CLIs."""
+    if row.get("provider") != "claude":
+        return None
+    state = conversation.claude_state(row)
+    return (state or {}).get("status") or None
+
+
+def claude_stamp(row):
+    return (conversation.claude_state(row) or {}).get("statusUpdatedAt")
+
+
+def turn_detail(row):
+    """The last reply and any usage-limit message, for a notification when a turn ends."""
+    convo = conversation.read(row)
+    replies = [m for m in convo.get("messages", []) if m.get("role") == "agent" and m.get("text")]
+    last = replies[-1] if replies else {}
+    return dict(text=last.get("text", "")[:600], at=last.get("at") or 0, limit=convo.get("limit") or "",
+                title=convo.get("title") or "")
+
+
+def watch(interval=5):
+    """Scan the sessions in the background and record what changed (see events.py)."""
+    watcher = events.Watcher(status=claude_status, detail=turn_detail, stamp=claude_stamp)
+    while True:
+        try:
+            watcher.observe(rows())
+        except Exception as e:   # never let one bad scan stop the feed
+            print("watch: %s" % e, file=sys.stderr)
+        time.sleep(interval)
+
+
 def dashboard(account):
     found = rows()
     operator = account[1] == "operator"
+    for row in found:
+        status = claude_status(row)
+        if status:
+            row["status"] = status
     if operator:
         for row in found:
             row.update(conversation.glance(row))
@@ -284,15 +322,18 @@ def mcp_call(message, sender):
         try:
             if params.get("name") == "send_file":
                 real = sendable(args.get("path"))
-                _, name, size = store(real, str(args.get("note") or ""), sender)
+                ident, name, size = store(real, str(args.get("note") or ""), sender)
+                events.emit("file", id=ident, name=name, size=size, text=str(args.get("note") or "")[:600], sender=sender)
                 text = "Sent %s (%s) to the user's Idlebeat app." % (name, human(size))
             elif params.get("name") == "send_note":
                 body = str(args.get("text") or "").strip()
                 if not body:
                     raise ValueError("Write the message in text.")
+                ident = secrets.token_hex(8)
                 with database() as db:
                     db.execute("INSERT INTO inbox VALUES (?,?,?,?,?,?,?,?,?,0)",
-                               (secrets.token_hex(8), "note", "", 0, "", body[:2000], "", sender, time.time()))
+                               (ident, "note", "", 0, "", body[:2000], "", sender, time.time()))
+                events.emit("note", id=ident, text=body[:600], sender=sender)
                 text = "The note is in the user's Idlebeat inbox."
             else:
                 return dict(jsonrpc="2.0", id=ident, error=dict(code=-32602, message="Unknown tool"))
@@ -355,6 +396,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/sessions":
                 return self.reply(200, dashboard(account))
+            if path == "/api/events":
+                try:
+                    seq = int(q.get("since", "0"))
+                except ValueError:
+                    seq = 0
+                return self.reply(200, events.since(seq, q.get("boot", ""), account[1] == "operator"))
             if account[1] != "operator":
                 return self.reply(403, "Operator access required")
             if path == "/api/inbox":
@@ -571,6 +618,16 @@ def mcp_setup(name):
     print("Agents can now send files with the send_file tool. Sessions started before now need a restart.")
 
 
+def pairing_link(key, port=8840):
+    """Opened on the phone (from a QR code, say), it adds this server and its key to the Android app."""
+    try:
+        addr = output("tailscale", "ip", "-4")
+    except (OSError, subprocess.SubprocessError):
+        addr = "<server tailscale ip>"
+    query = urllib.parse.urlencode(dict(server="http://%s:%d/" % (addr, port), name=socket.gethostname().split(".")[0], key=key))
+    return "idlebeat://add?" + query
+
+
 def main():
     os.umask(0o077)
     cli = argparse.ArgumentParser()
@@ -579,6 +636,7 @@ def main():
     issue.add_argument("name")
     issue.add_argument("--if-new", action="store_true", help="Keep existing credentials")
     issue.add_argument("--role", choices=ROLES, default="viewer")
+    issue.add_argument("--link", action="store_true", help="Also print an idlebeat:// link that adds this server to the phone app")
     sub.add_parser("revoke").add_argument("name")
     setup = sub.add_parser("mcp-setup", help="Register Idlebeat's MCP server (send files to the app) with the CLIs here")
     setup.add_argument("--name", default="agents")
@@ -599,6 +657,8 @@ def main():
             changed = db.execute(statement + " INTO accounts VALUES (?,?,?)", (args.name, args.role, digest(key)))
             if changed.rowcount:
                 print(key)
+                if args.link:
+                    print(pairing_link(key))
             else:
                 print("Account already configured. Use your existing key.")
         elif args.command == "revoke":
@@ -609,6 +669,7 @@ def main():
         addr = output("tailscale", "ip", "-4")
         if ipaddress.ip_address(addr) not in ipaddress.ip_network("100.64.0.0/10"):
             cli.error("Tailscale IPv4 address unavailable")
+        threading.Thread(target=watch, daemon=True).start()
         ThreadingHTTPServer((addr, args.port), Handler).serve_forever()
 
 

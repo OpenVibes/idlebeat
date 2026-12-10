@@ -6,6 +6,7 @@ Binds 127.0.0.1 only. Sign in with the key `demo`. Nothing here touches the real
 sessions are invented and "New session" / "Stop" only change this in-memory list.
 """
 import json
+import os
 import random
 import secrets
 import struct
@@ -15,6 +16,8 @@ import urllib.parse
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import events
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
@@ -154,13 +157,16 @@ def snapshot(role):
             busy = random.Random(pid * 7919 + window).random() < share
             cpu = random.uniform(9, 46) if busy else random.uniform(0, 1.5)
             subs = sum(1 for s in _talk.get(pid, {}).get("subagents", []) if s["status"] == "running")
-            rows.append(dict(pid=pid, parent=1, provider=tool_, cwd=f"{HOME}/{folder}", age=int(age + now - _started),
-                             terminal=f"/dev/pts/{pid % 9}" if where in ("tmux", "Terminal", "SSH") else "",
-                             sandboxed=jail, where=where, mode=mode, cpu=round(cpu, 1), rss=mem << 20,
-                             active=cpu >= 5, tmux=tmux, managed=managed, prompt=last_prompt(pid), subagents=subs))
+            row = dict(pid=pid, parent=1, provider=tool_, cwd=f"{HOME}/{folder}", age=int(age + now - _started),
+                       terminal=f"/dev/pts/{pid % 9}" if where in ("tmux", "Terminal", "SSH") else "",
+                       sandboxed=jail, where=where, mode=mode, cpu=round(cpu, 1), rss=mem << 20,
+                       active=cpu >= 5, tmux=tmux, managed=managed, prompt=last_prompt(pid), subagents=subs)
+            if tool_ == "claude":
+                row["status"] = "waiting" if pid == 52011 else "busy" if busy else "idle"
+            rows.append(row)
         unseen = [i for i in _inbox if not i["seen"]]
     rows.sort(key=lambda r: r["age"])
-    return dict(host="demo-server", account="demo", role=role, os="linux", home=HOME, version="0.4.0",
+    return dict(host="demo-server", account="demo", role=role, os="linux", home=HOME, version="0.5.0",
                 tools=["claude", "codex", "gemini", "agy"], sessions=rows,
                 inbox=dict(unseen=len(unseen), newest=dict(unseen[0], url=link(unseen[0])) if unseen else None))
 
@@ -204,6 +210,10 @@ def reply_later(pid, text):
             talk = _talk.setdefault(pid, dict(messages=[], subagents=[]))
             talk["messages"].append(tool("Read: README.md", time.time()))
             talk["messages"].append(dict(role="agent", text="On it. (This is the demo server: replies are made up.)", at=time.time()))
+            row = next((x for x in _sessions if x[0] == pid), None)
+        if row:
+            events.emit("finished", pid=pid, provider=row[1], cwd=f"{HOME}/{row[2]}", tmux=row[5],
+                        title=_talk.get(pid, {}).get("title", ""), text="On it. (This is the demo server: replies are made up.)", worked=3)
     threading.Thread(target=run, daemon=True).start()
 
 
@@ -249,6 +259,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(401, "Use the key: demo")
         if path == "/api/sessions":
             return self.reply(200, snapshot("operator"))
+        if path == "/api/events":
+            try:
+                seq = int(q.get("since", "0"))
+            except ValueError:
+                seq = 0
+            return self.reply(200, events.since(seq, q.get("boot", "")))
         if path == "/api/inbox":
             with _lock:
                 return self.reply(200, dict(items=[dict(i, url=link(i)) for i in _inbox]))
@@ -307,6 +323,37 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(400, "Invalid request")
 
 
+# What the demo's event feed says, one item every EVENT_EVERY seconds, round and round.
+# IDLEBEAT_DEMO_EVENTS=<seconds> changes the pace; 0 turns the script off (clean screenshots).
+EVENT_EVERY = float(os.environ.get("IDLEBEAT_DEMO_EVENTS", "20"))
+SCRIPT = [
+    ("finished", 41207, dict(title="rate-limit-orbits", worked=412,
+                             text="Done: the limiter has integration tests now. **18 pass**, and `/healthz` is exempt.")),
+    ("waiting", 52011, dict(state="waiting", text="I need to run `npm run build` to check the bundle size. Allow it?")),
+    ("file", 0, dict(id="1a2b3c4d5e6f7a8b", name="orbit-latency.png", size=48213, sender="agents",
+                     text="p95 latency before and after the limiter")),
+    ("limit", 41388, dict(text="You've hit your usage limit. Try again at 4:10 PM.")),
+    ("finished", 53120, dict(worked=95, text="The tiles bounce 4 px over 180 ms when a plant levels up.")),
+    ("note", 0, dict(id="2b3c4d5e6f7a8b9c", sender="agents", text="The integration tests are running; I'll send the report when they finish.")),
+]
+
+
+def narrate():
+    step = 0
+    while True:
+        time.sleep(EVENT_EVERY)
+        kind, pid, extra = SCRIPT[step % len(SCRIPT)]
+        row = next((x for x in _sessions if x[0] == pid), None)
+        if pid and not row:
+            step += 1
+            continue
+        where = dict(pid=pid, provider=row[1], cwd=f"{HOME}/{row[2]}", tmux=row[5]) if row else {}
+        events.emit(kind, **where, **extra)
+        step += 1
+
+
 def serve(port):
     print(f"Idlebeat demo on http://127.0.0.1:{port}/  (key: {KEY})", flush=True)
+    if EVENT_EVERY > 0:
+        threading.Thread(target=narrate, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

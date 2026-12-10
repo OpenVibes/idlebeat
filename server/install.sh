@@ -12,7 +12,7 @@ if [ -f "$old" ]; then
   rm -rf "$HOME/.local/share/agent-manager"
 fi
 mkdir -p "$dest/server" "$dest/web" "$HOME/.config/systemd/user"
-install -m 644 server/manager.py server/discovery.py server/conversation.py "$dest/server/"
+install -m 644 server/manager.py server/discovery.py server/conversation.py server/events.py "$dest/server/"
 install -m 644 web/* "$dest/web/"
 cat > "$HOME/.config/systemd/user/idlebeat.service" <<UNIT
 [Unit]
