@@ -27,7 +27,7 @@ jobs:
       - name: Shell and JavaScript syntax
         run: |
           for f in server/install.sh install-on-server.command macos/build.sh; do bash -n "$f"; done
-          for f in web/app.js site/main.js; do node --check "$f"; done
+          for f in web/*.js site/main.js; do node --check "$f"; done
       - name: Demo server answers
         run: |
           python server/manager.py demo --port 8841 &

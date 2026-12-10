@@ -7,6 +7,14 @@
 <title>Idlebeat</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<script defer src="core.js"></script>
+<script defer src="pick.js"></script>
+<script defer src="board.js"></script>
+<script defer src="history.js"></script>
+<script defer src="panel.js"></script>
+<script defer src="actions.js"></script>
+<script defer src="agents.js"></script>
+<script defer src="inbox.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -14,7 +22,8 @@
   <div class="brand"><img src="icon.svg" alt="" width="22" height="22"><span>Idlebeat</span></div>
   <div class="conn" id="conn" hidden><span class="dot" id="dot"></span><span id="hostname"></span><span class="sep">·</span><span id="updated">connecting…</span></div>
   <div class="me" id="me" hidden>
-    <button class="ghost icon inbox-btn" id="inboxBtn" type="button" hidden title="Files and notes from your agents" aria-label="Files from your agents"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 9.5 4 3.5h8l1.5 6M2.5 9.5v3h11v-3M2.5 9.5h3.2l.8 1.5h3l.8-1.5h3.2"/></svg><span class="badge" id="inboxBadge" hidden></span></button>
+    <button class="ghost icon top-btn" id="agentsBtn" type="button" hidden title="Agents: which CLIs run here, their models, and adding more" aria-label="Agents"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6"/><circle cx="10" cy="4.5" r="1.5"/><circle cx="6" cy="11.5" r="1.5"/></svg></button>
+    <button class="ghost icon top-btn" id="inboxBtn" type="button" hidden title="Files and notes from your agents" aria-label="Files from your agents"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 9.5 4 3.5h8l1.5 6M2.5 9.5v3h11v-3M2.5 9.5h3.2l.8 1.5h3l.8-1.5h3.2"/></svg><span class="badge" id="inboxBadge" hidden></span></button>
     <span id="identity"></span><button class="ghost small" id="logout" type="button">Sign out</button></div>
 </header>
 
@@ -47,20 +56,38 @@
       <button class="primary" id="start" type="button" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>New session</button>
     </div>
 
-    <div class="chips" id="chips" role="group" aria-label="Filter by agent"></div>
+    <div class="jobs" id="jobs" hidden role="status"></div>
 
-    <div class="toolbar">
-      <label class="search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
-        <input type="search" id="filter" placeholder="Search folder, PID, tmux, app…" aria-label="Search sessions" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
-      <div class="seg" role="group" aria-label="Group sessions">
-        <button type="button" data-group="folder" aria-pressed="true">By folder</button>
-        <button type="button" data-group="none" aria-pressed="false">List</button>
-      </div>
-      <button class="ghost icon" id="refresh" type="button" title="Refresh (R)" aria-label="Refresh"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.55M13 2.5V5h-2.5"/></svg></button>
+    <div class="views" id="views" role="tablist" hidden>
+      <button type="button" role="tab" data-view="now" aria-selected="true">Running <span class="n" id="nowCount"></span></button>
+      <button type="button" role="tab" data-view="past" aria-selected="false">Earlier</button>
     </div>
 
-    <div id="rows" class="rows" aria-live="polite"></div>
-    <div id="empty" class="empty" hidden></div>
+    <div id="nowView">
+      <div class="chips" id="chips" role="group" aria-label="Filter by agent"></div>
+      <div class="toolbar">
+        <label class="search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+          <input type="search" id="filter" placeholder="Search folder, model, tmux, app…" aria-label="Search sessions" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+        <div class="seg" role="group" aria-label="Group sessions">
+          <button type="button" data-group="folder" aria-pressed="true">By folder</button>
+          <button type="button" data-group="none" aria-pressed="false">List</button>
+        </div>
+        <button class="ghost icon" id="refresh" type="button" title="Refresh (R)" aria-label="Refresh"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.55M13 2.5V5h-2.5"/></svg></button>
+      </div>
+      <div id="rows" class="rows" aria-live="polite"></div>
+      <div id="empty" class="empty" hidden></div>
+    </div>
+
+    <div id="pastView" hidden>
+      <div class="chips" id="pastChips" role="group" aria-label="Filter by agent"></div>
+      <div class="toolbar">
+        <label class="search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+          <input type="search" id="pastQuery" placeholder="Search what was asked, folder, model…" aria-label="Search earlier sessions" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+        <label class="check inline" id="oneShotRow" hidden><input type="checkbox" id="oneShot"><span id="oneShotWords"></span></label>
+      </div>
+      <div id="pastRows" class="rows"></div>
+      <button class="ghost wide" id="pastMore" type="button" hidden></button>
+    </div>
   </section>
 </main>
 
@@ -71,6 +98,7 @@
     <h2>New session</h2>
     <p class="muted" id="launchHelp"></p>
     <fieldset class="agents" id="agentPick"><legend>Agent</legend></fieldset>
+    <div id="launchModel"></div>
     <label class="field" id="folderField"><span>Folder</span>
       <input id="folder" list="folders" spellcheck="false" autocomplete="off">
       <datalist id="folders"></datalist>
@@ -88,9 +116,13 @@
   <header class="p-head">
     <span class="swatch big" id="pSwatch"></span>
     <div class="p-titles"><h2 id="pTitle"></h2><p id="pSub"></p></div>
-    <div class="state" id="pState"><span class="bars"><i></i><i></i><i></i></span><span></span></div>
+    <div class="state" id="pState"><span class="bars"><i></i><i></i><i></i></span><span id="pStateWords"></span></div>
     <button class="ghost icon" id="pClose" type="button" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
   </header>
+  <div class="p-meta">
+    <button class="pill" id="pModel" type="button" title="Change the model or the effort"><span id="pModelWords"></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg></button>
+    <button class="pill" id="pContext" type="button" title="How full the context window is. Click to compact it"><span class="meter" id="pMeter"><span class="bar"><i></i></span><b></b></span><span id="pContextWords"></span><em>Compact</em></button>
+  </div>
   <div class="p-bar">
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="chat">Chat</button>
@@ -98,8 +130,9 @@
       <button type="button" role="tab" data-tab="subs" id="tabSubs">Subagents <span class="n" id="subCount"></span></button>
     </div>
     <div class="p-btns">
+      <button class="ghost small" id="pStop" type="button" hidden title="End this session">Stop</button>
       <button class="ghost small" id="pExport" type="button" title="Download the conversation as Markdown">Export</button>
-      <button class="ghost small" id="pHandoff" type="button" title="Start a new session with this conversation, in this CLI or another one">Continue elsewhere</button>
+      <button class="ghost small" id="pOnward" type="button" title="Start a new session from this conversation, in this CLI or another one">Continue</button>
     </div>
   </div>
   <div class="limit" id="pLimit" hidden role="status"><span id="pLimitText"></span><button class="small" id="pLimitGo" type="button">Continue in another CLI</button></div>
@@ -120,6 +153,10 @@
     </div>
   </form>
   <p class="readonly" id="readonly" hidden></p>
+  <div class="p-actions" id="pActions" hidden>
+    <button class="ghost" id="pOther" type="button">Continue in another agent</button>
+    <button class="primary" id="pReopen" type="button">Reopen</button>
+  </div>
 </aside>
 
 <aside class="panel" id="inboxPanel" hidden aria-labelledby="iTitle">
@@ -130,25 +167,81 @@
   <div class="p-body"><div id="inboxList" class="inbox"></div></div>
 </aside>
 
-<dialog id="handoff">
+<aside class="panel" id="agentsPanel" hidden aria-labelledby="aTitle">
+  <header class="p-head">
+    <div class="p-titles"><h2 id="aTitle">Agents</h2><p>The CLIs Idlebeat can start here, and their models.</p></div>
+    <button class="ghost small" id="aRefresh" type="button" title="Ask every CLI again which models it offers">Refresh models</button>
+    <button class="ghost icon" id="aClose" type="button" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+  </header>
+  <div class="p-body"><div id="agentsList" class="inbox"></div></div>
+</aside>
+
+<dialog id="onward">
   <form method="dialog">
-    <h2>Continue elsewhere</h2>
-    <p class="muted" id="hoHelp"></p>
-    <fieldset class="agents" id="hoPick"><legend>Continue in</legend></fieldset>
-    <fieldset class="modes" id="hoModes"><legend>Context</legend>
-      <label class="mode" id="hoFork"><input type="radio" name="hoMode" value="fork"><span><b>Fork with the full conversation</b><small id="hoForkHelp">A new session of the same CLI with everything so far.</small></span></label>
-      <label class="mode"><input type="radio" name="hoMode" value="handoff" checked><span><b>Hand over the conversation</b><small>Idlebeat writes it to <code>.idlebeat/</code> in the project (git-ignored) and the new agent reads it first.</small></span></label>
+    <h2>Continue this session</h2>
+    <p class="muted" id="onwardHelp"></p>
+    <fieldset class="agents" id="onwardPick"><legend>In</legend></fieldset>
+    <fieldset class="modes" id="onwardWays"><legend>How</legend></fieldset>
+    <div id="onwardModel"></div>
+    <label class="field" id="onwardFolderField"><span>Folder</span><input id="onwardFolder" list="folders" spellcheck="false" autocomplete="off"></label>
+    <label class="field"><span><span id="onwardNoteName"></span> <em>optional</em></span><textarea id="onwardNote" rows="2"></textarea></label>
+    <div class="actions"><button class="ghost" value="cancel">Cancel</button><button class="primary" value="go" id="onwardGo">Start session</button></div>
+  </form>
+</dialog>
+
+<dialog id="switch">
+  <form method="dialog">
+    <h2>Model and effort</h2>
+    <p class="muted" id="switchHelp"></p>
+    <div id="switchModel"></div>
+    <div class="actions"><button class="ghost" value="cancel">Cancel</button><button class="primary" value="go">Switch</button><button class="danger" value="force" id="switchForce" hidden>Switch anyway</button></div>
+  </form>
+</dialog>
+
+<dialog id="compact">
+  <form method="dialog">
+    <h2>Compact this session</h2>
+    <p class="muted compact-now"><span id="compactMeter"></span><span id="compactWords"></span></p>
+    <fieldset class="modes" id="compactWays"><legend>How</legend>
+      <label class="mode"><input type="radio" name="compactWay" value="here"><span><b>In place</b><small id="compactHereWords"></small></span></label>
+      <label class="mode"><input type="radio" name="compactWay" value="new"><span><b>Into a new session</b><small>An agent reads the whole conversation and writes a short brief. A new session starts from that, with an almost empty context.</small></span></label>
     </fieldset>
-    <label class="field"><span>Anything to add <em>optional</em></span><textarea id="hoNote" rows="2" placeholder="For example: the tests in api/ still fail"></textarea></label>
-    <div class="actions"><button class="ghost" value="cancel" formnovalidate>Cancel</button><button class="primary" value="go" id="hoGo">Start session</button></div>
+    <div id="compactNew">
+      <div class="duo">
+        <div><label class="field"><span>Brief written by</span><select id="writer"></select></label><div id="writerModel"></div></div>
+        <div><label class="field"><span>Carried on by</span><select id="reader"></select></label><div id="readerModel"></div></div>
+      </div>
+      <label class="check" id="compactStopRow"><input type="checkbox" id="compactStop"><span>Stop this session once the new one is running</span></label>
+    </div>
+    <label class="field" id="compactNoteField"><span>What it must keep <em>optional</em></span><textarea id="compactNote" rows="2" placeholder="For example: the list of failing tests"></textarea></label>
+    <div class="actions"><button class="ghost" value="cancel">Cancel</button><button class="primary" value="go">Compact</button></div>
+  </form>
+</dialog>
+
+<dialog id="agentForm">
+  <form method="dialog">
+    <h2 id="agentFormTitle"></h2>
+    <p class="muted">Any CLI that runs in a terminal.</p>
+    <label class="field"><span>Name</span><input id="af-name" maxlength="40" required autocomplete="off" placeholder="Qwen Code"></label>
+    <label class="field"><span>Command</span><input id="af-command" maxlength="400" required autocomplete="off" spellcheck="false" placeholder="qwen"></label>
+    <label class="field"><span>Models <em>optional, separated by commas</em></span><input id="af-models" autocomplete="off" spellcheck="false" placeholder="qwen3-coder-plus, qwen3-max"></label>
+    <label class="field"><span>How it takes a model <em>optional</em></span><input id="af-model_args" autocomplete="off" spellcheck="false" placeholder="--model {model}"></label>
+    <details class="more" id="agentMore"><summary>More options</summary>
+      <label class="field"><span>Effort levels <em>separated by commas</em></span><input id="af-efforts" autocomplete="off" spellcheck="false" placeholder="low, medium, high"></label>
+      <label class="field"><span>How it takes an effort level</span><input id="af-effort_args" autocomplete="off" spellcheck="false" placeholder="--effort {effort}"></label>
+      <label class="field"><span>How it takes a first prompt <em>empty: Idlebeat types it</em></span><input id="af-prompt_args" autocomplete="off" spellcheck="false" placeholder="-i {prompt}"></label>
+      <label class="field"><span>Its compact command</span><input id="af-compact" autocomplete="off" spellcheck="false" placeholder="/compact"></label>
+      <label class="field"><span>Process name <em>if it isn’t the command’s</em></span><input id="af-process" autocomplete="off" spellcheck="false"></label>
+    </details>
+    <div class="actions"><button class="ghost" value="cancel">Cancel</button><button class="primary" value="go">Save</button></div>
   </form>
 </dialog>
 
 <dialog id="confirm">
   <form method="dialog">
-    <h2>Stop this session?</h2>
-    <p class="muted" id="target"></p>
-    <div class="actions"><button class="ghost" value="cancel">Keep running</button><button class="danger" value="stop">Stop session</button></div>
+    <h2 id="confirmTitle"></h2>
+    <p class="muted" id="confirmText"></p>
+    <div class="actions"><button class="ghost" value="cancel" id="confirmNo"></button><button class="danger" value="yes" id="confirmYes"></button></div>
   </form>
 </dialog>
 </body>

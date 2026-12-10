@@ -97,7 +97,7 @@ object Notify {
             )
         }
         if (e.kind == "limit") {
-            b.addAction(R.drawable.ic_stat_idlebeat, "Continue elsewhere",
+            b.addAction(R.drawable.ic_stat_idlebeat, "Continue in another agent",
                 openIntent(context, "handoff", server.id, e.pid, id + 1))
         }
         try {

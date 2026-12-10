@@ -6,8 +6,12 @@ import unittest
 import unittest.mock
 from unittest.mock import patch
 
+import agents
+import api
 import discovery
-import manager
+import places
+import sessions
+import state
 
 
 class MemoryConnection:
@@ -26,20 +30,25 @@ class ServerTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        p = patch.object(manager, "STATE", Path(tmp.name))
+        p = patch.object(state, "STATE", Path(tmp.name))
         p.start()
         self.addCleanup(p.stop)
-        with manager.database() as db:
+        agents.reload()
+        self.addCleanup(agents.reload)
+        p = patch.object(sessions, "SETTLE", ())
+        p.start()
+        self.addCleanup(p.stop)
+        with state.database() as db:
             for role in ("viewer", "operator"):
-                db.execute("INSERT INTO accounts VALUES (?,?,?)", (role, role, manager.digest(role)))
+                db.execute("INSERT INTO accounts VALUES (?,?,?)", (role, role, state.digest(role)))
 
     def request(self, path, key="", payload=None):
         body = json.dumps(payload).encode() if payload is not None else b""
         method = "POST" if payload is not None else "GET"
         header = f"{method} {path} HTTP/1.1\r\nHost: test\r\nAuthorization: Bearer {key}\r\nContent-Length: {len(body)}\r\n\r\n"
         conn = MemoryConnection(header.encode() + body)
-        with patch.object(manager.Handler, "log_message"):
-            manager.Handler(conn, ("test", 0), None)
+        with patch.object(api.Handler, "log_message"):
+            api.Handler(conn, ("test", 0), None)
         head, body = conn.output.getvalue().split(b"\r\n\r\n", 1)
         return int(head.split()[1]), body
 
@@ -48,41 +57,41 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.request("/icon.svg")[0], 200)
         self.assertEqual(self.request("/?x=1")[0], 200)
         self.assertEqual(self.request("/api/sessions")[0], 401)
-        with patch.object(manager, "dashboard", return_value={"sessions": []}):
+        with patch.object(api, "dashboard", return_value={"sessions": []}):
             self.assertEqual(self.request("/api/sessions", "viewer")[0], 200)
         self.assertEqual(self.request("/api/start", "viewer", {"provider": "claude"})[0], 403)
 
     def test_state_moves_from_agent_manager(self):
         with tempfile.TemporaryDirectory() as tmp:
             old, new = Path(tmp, "agent-manager"), Path(tmp, "idlebeat")
-            with patch.object(manager, "STATE", old), patch.object(manager, "OLD_STATE", Path(tmp, "none")):
-                with manager.database() as db:
+            with patch.object(state, "STATE", old), patch.object(state, "OLD_STATE", Path(tmp, "none")):
+                with state.database() as db:
                     db.execute("INSERT INTO accounts VALUES ('kept','viewer','d')")
-            with patch.object(manager, "STATE", new), patch.object(manager, "OLD_STATE", old):
-                with manager.database() as db:
+            with patch.object(state, "STATE", new), patch.object(state, "OLD_STATE", old):
+                with state.database() as db:
                     self.assertEqual(db.execute("SELECT name FROM accounts").fetchall(), [("kept",)])
             self.assertFalse(old.exists())
 
     def test_lifecycle(self):
-        with patch.object(manager, "tmux") as run, patch.object(manager.shutil, "which", return_value="/bin/codex"):
+        with patch.object(sessions, "tmux") as run, patch.object(agents.base.shutil, "which", return_value="/bin/codex"):
             self.assertEqual(self.request("/api/start", "operator", {"provider": "bash"})[0], 400)
             self.assertEqual(self.request("/api/start", "operator", {"provider": "codex"})[0], 200)
-            with manager.database() as db:
+            with state.database() as db:
                 name, = db.execute("SELECT name FROM managed").fetchone()
             self.assertEqual(self.request("/api/stop", "operator", {"name": "existing"})[0], 404)
             self.assertEqual(self.request("/api/stop", "operator", {"name": name})[0], 200)
             self.assertEqual(self.request("/api/stop", "operator", {"name": name})[0], 404)
-            self.assertEqual(run.call_count, 2)
+            self.assertEqual([c.args[0] for c in run.call_args_list], ["new-session", "set-option", "kill-session"])
             self.assertEqual(self.request("/api/start", "operator", {"provider": "agy", "cwd": "/etc"})[0], 400)
             self.assertEqual(self.request("/api/start", "operator", {"provider": "agy", "cwd": "relative"})[0], 400)
 
     def test_launch_folder(self):
-        home = manager.Path.home().resolve()
-        self.assertIn(manager.launch_folder(None), (home / "Desktop", home))
-        self.assertEqual(manager.launch_folder("~"), home)
-        self.assertIsNone(manager.launch_folder("/"))
-        self.assertIsNone(manager.launch_folder("~/../.."))
-        self.assertIsNone(manager.launch_folder(["x"]))
+        home = places.home().resolve()
+        self.assertIn(places.launch_folder(None), (home / "Desktop", home))
+        self.assertEqual(places.launch_folder("~"), home)
+        self.assertIsNone(places.launch_folder("/"))
+        self.assertIsNone(places.launch_folder("~/../.."))
+        self.assertIsNone(places.launch_folder(["x"]))
         self.assertEqual(discovery.provider("/home/u/.local/bin/agy", ["agy"]), "agy")
 
     def test_process_recognition(self):
@@ -113,6 +122,8 @@ class ServerTest(unittest.TestCase):
             (tmux / "stat").write_text("1 (tmux: server) " + " ".join(["S", "0"] + ["0"] * 20))
             (tmux / "comm").write_text("tmux: server\n")
             rows = discovery.linux(root)
+            with patch.object(discovery.os, "getpid", return_value=42):
+                self.assertEqual(discovery.linux(root), [])   # what Idlebeat runs for itself is not a session
         page = discovery.os.sysconf("SC_PAGE_SIZE")
         self.assertEqual(rows, [discovery.process(42, 1, "codex", "/work/project", "/dev/pts/5", 100, where="", rss=10 * page)])
         self.assertNotIn("private prompt", str(rows))
@@ -131,6 +142,8 @@ class ServerTest(unittest.TestCase):
                     f"{uid} 7 1 0.0 100 ?? 01:00 /System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal")
         with patch.object(discovery, "output", side_effect=mock_output):
             rows = discovery.mac()
+            with patch.object(discovery.os, "getpid", return_value=7):
+                self.assertEqual(discovery.mac(), [])
         self.assertEqual(len(rows), 1)  # the agy IDE hub is not a session
         r = rows[0]
         self.assertEqual((r["provider"], r["age"], r["cwd"], r["mode"], r["where"], r["active"], r["rss"]),
@@ -150,16 +163,16 @@ class ServerTest(unittest.TestCase):
         self.assertIsNone(discovery.provider("/home/u/.local/bin/agy", ["agy", "--hub", "--hub-port=5"]))
 
     def test_dashboard_forgets_ended_sessions(self):
-        with manager.database() as db:
+        with state.database() as db:
             db.execute("INSERT INTO managed VALUES ('claude-aaaaaa')")
             db.execute("INSERT INTO managed VALUES ('claude-bbbbbb')")
         done = unittest.mock.Mock(returncode=0, stdout="/dev/pts/2\tclaude-bbbbbb\n")
         rows = [discovery.process(5, 1, "claude", "/w", "/dev/pts/2", 3)]
-        with patch.object(manager, "inventory", return_value=rows), patch.object(manager, "linux"), \
-             patch.object(manager.subprocess, "run", return_value=done):
-            out = manager.dashboard(("me", "operator"))
+        with patch.object(sessions, "inventory", return_value=rows), patch.object(sessions, "linux"), \
+             patch.object(sessions.subprocess, "run", return_value=done):
+            out = api.dashboard(("me", "operator"))
         self.assertEqual((out["sessions"][0]["tmux"], out["sessions"][0]["managed"], out["sessions"][0]["where"]), ("claude-bbbbbb", True, "tmux"))
-        with manager.database() as db:
+        with state.database() as db:
             self.assertEqual([r[0] for r in db.execute("SELECT name FROM managed")], ["claude-bbbbbb"])
 
 

@@ -41,6 +41,28 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import dev.openvibes.idlebeat.Agent
+import dev.openvibes.idlebeat.Usage
+import dev.openvibes.idlebeat.tokens
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import dev.openvibes.idlebeat.Block
 import dev.openvibes.idlebeat.Span
 import dev.openvibes.idlebeat.State
@@ -89,6 +111,76 @@ fun Tag(text: String, color: Color = C.muted, border: Color = C.line2) {
             .border(1.dp, border, RoundedCornerShape(6.dp))
             .padding(horizontal = 7.dp, vertical = 1.dp)
     )
+}
+
+/** How full a session's context window is. Draws nothing when that isn't known. */
+@Composable
+fun Meter(u: Usage, modifier: Modifier = Modifier, width: Dp = 44.dp, words: String = if (u.window > 0) "${u.percent}%" else tokens(u.used)) {
+    if (u.used <= 0) return
+    val color = when { u.percent >= 88 -> C.danger; u.percent >= 70 -> C.waiting; else -> C.muted }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (u.window > 0) {
+            Box(Modifier.size(width, 4.dp).clip(RoundedCornerShape(2.dp)).background(C.line2)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth((u.percent.coerceIn(3, 100)) / 100f).clip(RoundedCornerShape(2.dp)).background(color))
+            }
+            Spacer(Modifier.width(7.dp))
+        }
+        Text(words, color = color, fontSize = 12.5.sp, maxLines = 1)
+    }
+}
+
+/** Agents to choose from, side by side. */
+@Composable
+fun AgentChips(agents: List<Agent>, selected: String, modifier: Modifier = Modifier, label: (Agent) -> String = { it.short }, pick: (String) -> Unit) {
+    LazyRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(agents, key = { it.id }) { a ->
+            FilterChip(selected == a.id, { pick(a.id) }, { Text(label(a)) }, leadingIcon = { Dot(C.of(a), 8.dp) }, colors = chipColors())
+        }
+    }
+}
+
+@Composable
+fun chipColors() = FilterChipDefaults.filterChipColors(
+    selectedContainerColor = C.text, selectedLabelColor = C.bg, selectedLeadingIconColor = C.bg,
+    containerColor = androidx.compose.ui.graphics.Color.Transparent, labelColor = C.muted,
+)
+
+@Composable
+fun field() = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = C.line2, focusedBorderColor = C.accent.copy(alpha = .7f))
+
+@Composable
+fun SearchField(query: String, hint: String, change: (String) -> Unit) {
+    OutlinedTextField(
+        query, change, placeholder = { Text(hint, color = C.faint) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        leadingIcon = { Icon(Icons.Outlined.Search, null, tint = C.faint) },
+        trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { change("") }) { Icon(Icons.Rounded.Close, "Clear", tint = C.muted) } },
+        shape = RoundedCornerShape(12.dp), colors = field(),
+    )
+}
+
+/** Something a tap does while the server works on it: shows it is busy, and what went wrong. */
+class Task(private val scope: CoroutineScope) {
+    var busy by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+
+    fun run(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try { block() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { error = e.message ?: "Something went wrong" }
+            finally { busy = false }
+        }
+    }
+}
+
+@Composable
+fun rememberTask(): Task {
+    val scope = rememberCoroutineScope()
+    return remember { Task(scope) }
 }
 
 @Composable

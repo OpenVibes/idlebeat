@@ -17,7 +17,7 @@ const seen = new IntersectionObserver(entries => {
 $$('.reveal').forEach(el => seen.observe(el));
 
 /* ---------- the animated word ---------- */
-const WORDS = [['Claude Code', 'var(--claude)'], ['Codex', 'var(--codex)'], ['Gemini CLI', 'var(--gemini)'], ['agy', 'var(--agy)']];
+const WORDS = [['Claude Code', 'var(--claude)'], ['Codex', 'var(--codex)'], ['Gemini CLI', 'var(--gemini)'], ['Antigravity', 'var(--agy)'], ['OpenCode', 'var(--opencode)']];
 const swap = $('#swap');
 const GLYPHS = 'abcdefghijklmnopqrstuvwxyz<>/_-+*';
 let wi = 0;

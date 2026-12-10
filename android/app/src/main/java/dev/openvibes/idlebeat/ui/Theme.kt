@@ -9,6 +9,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import dev.openvibes.idlebeat.Agent
+import dev.openvibes.idlebeat.rgb
 
 /** The dashboard's palette: near-black ground, neutral greys, one lime accent, a colour per agent. */
 object C {
@@ -24,18 +26,10 @@ object C {
     val accentInk = Color(0xFF11160A)
     val danger = Color(0xFFFF6B5E)
     val waiting = Color(0xFFFFC45C)
-    val claude = Color(0xFFF08A5D)
-    val codex = Color(0xFF5FD4C4)
-    val gemini = Color(0xFF7AA8FF)
-    val agy = Color(0xFFB99CFF)
+    private val agents = HashMap<String, Color>()
 
-    fun agent(provider: String) = when (provider) {
-        "claude" -> claude
-        "codex" -> codex
-        "gemini" -> gemini
-        "agy" -> agy
-        else -> muted
-    }
+    /** An agent's own colour, as its server gives it. */
+    fun of(agent: Agent): Color = agents.getOrPut(agent.color) { rgb(agent.color)?.let { Color(0xFF000000 or it) } ?: muted }
 }
 
 val Mono = FontFamily.Monospace

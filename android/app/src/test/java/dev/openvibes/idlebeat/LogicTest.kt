@@ -8,7 +8,7 @@ import org.junit.Test
 
 class LogicTest {
     private fun session(pid: Int = 1, active: Boolean = false, status: String = "", cwd: String = "/home/u/app", age: Long = 10) =
-        Session(pid, "claude", cwd, age, "", false, "tmux", "interactive", 0.0, 0, active, "claude-aaaaaa", true, "", 0, status)
+        Session(pid, "claude", cwd, age = age, where = "tmux", active = active, tmux = "claude-aaaaaa", managed = true, status = status)
 
     @Test fun serverAddresses() {
         assertEquals("http://100.64.0.1:8840/", serverUrl("100.64.0.1"))
@@ -88,5 +88,111 @@ class LogicTest {
         assertEquals(2, d.unseen)
         val f = Parse.feed(JSONObject("""{"boot":"b","seq":4,"events":[{"seq":4,"kind":"file","id":"abc","name":"x.png","text":"n"}]}"""))
         assertEquals("abc", f.events[0].itemId)
+    }
+
+    // ------------------------------------------------------------ models and effort levels
+
+    private val offer = Offer(
+        models = listOf(
+            ModelInfo("opus", "Opus", efforts = listOf("low", "high", "max"), window = 1_000_000),
+            ModelInfo("haiku", "Haiku"),
+            ModelInfo("free/pickle", "Pickle", "free"),
+        ),
+        efforts = listOf("low", "high", "max"), model = "opus", effort = "high",
+    )
+
+    @Test fun effortFollowsTheModel() {
+        assertEquals(listOf("low", "high", "max"), effortsFor(offer, "", null))        // the default model
+        assertEquals(emptyList<String>(), effortsFor(offer, "haiku", null))
+        assertEquals(listOf("low", "high", "max"), effortsFor(offer, "typed-by-hand", null))
+        assertEquals(emptyList<String>(), effortsFor(offer, null, Now("haiku", "Haiku", "")))
+        assertEquals(listOf("low", "high", "max"), effortsFor(offer.copy(model = ""), "", null))   // a default nobody knows
+        assertEquals("high", usualEffort(offer, "", null))
+        assertEquals("", usualEffort(offer, "typed-by-hand", null))
+        // What the CLI is set to wins over what the model comes with.
+        val set = Offer(listOf(ModelInfo("a", "A", efforts = listOf("low"), defaultEffort = "low"), ModelInfo("b", "B", defaultEffort = "low")), model = "a", effort = "max")
+        assertEquals("max", usualEffort(set, "", null))
+        assertEquals("low", usualEffort(set, "b", null))
+    }
+
+    @Test fun onlyWhatChangesIsSent() {
+        val now = Now("opus", "Opus", "high")
+        assertEquals(Choice(null, null), settled(offer, null, null, now))              // left as it is
+        assertEquals(Choice(null, "max"), settled(offer, null, "max", now))
+        assertEquals(Choice("haiku", ""), settled(offer, "haiku", null, now))          // Haiku has no levels
+        assertEquals(Choice("opus", ""), settled(offer, "opus", "ultra", null))        // a level it doesn't have
+        assertEquals(Choice("", ""), settled(offer, "", "", null))
+        assertEquals(Choice("", ""), settled(Offer(), "", "", null))                   // an older server: nothing known
+    }
+
+    @Test fun agentsWithoutAColour() {
+        assertEquals(0xf08a5dL, rgb("#f08a5d"))
+        assertNull(rgb(""))
+        assertNull(rgb("#zzzzzz"))
+        assertEquals("Qwen", knownAgent("qwen").name)
+        assertEquals("", knownAgent("").name)
+    }
+
+    @Test fun modelsAreFoundAndGrouped() {
+        assertEquals(listOf("", "free"), modelGroups(offer.models, "").map { it.first })
+        assertEquals(listOf("free/pickle"), modelGroups(offer.models, "FREE").flatMap { it.second }.map { it.id })
+        assertEquals("Opus · high", modelWords("Opus", "high"))
+        assertEquals("Opus", modelWords("Opus", ""))
+    }
+
+    // ------------------------------------------------------------ sessions, running and earlier
+
+    private val claude = Agent("claude", "Claude Code", resume = true, fork = true)
+    private val codex = Agent("codex", "Codex", resume = true)
+    private fun past(why: String = "", resume: Boolean = true) = Past("claude:abc", "claude", "abc", "/w", "Title", "asked", 100.0, false, "opus", "Opus",
+        "high", Usage(5000, 1_000_000, 1), 0, resume, true, why)
+
+    @Test fun waysToCarryOn() {
+        val old = subjectOf(Ref(key = "claude:abc"), null, past(), null)!!
+        assertEquals(listOf(Way.RESUME, Way.FORK, Way.HANDOFF), waysTo(claude, old))
+        assertEquals(listOf(Way.HANDOFF), waysTo(codex, old))
+        val lost = subjectOf(Ref(key = "claude:abc"), null, past(why = "Its folder is gone", resume = false), null)!!
+        assertEquals(listOf(Way.HANDOFF), waysTo(claude, lost))
+        val running = subjectOf(Ref(1), session().copy(session = "abc"), null, null)!!
+        assertEquals(listOf(Way.FORK, Way.HANDOFF), waysTo(claude, running))          // it's running: nothing to reopen
+        assertEquals(listOf(Way.HANDOFF), waysTo(claude, subjectOf(Ref(1), session(), null, null)!!))
+        assertNull(subjectOf(Ref(1), null, null, null))
+    }
+
+    @Test fun contextAndDays() {
+        assertEquals("1.5k of 1M tokens", contextWords(Usage(1500, 1_000_000, 0)))
+        assertEquals("258k tokens", contextWords(Usage(258_400)))
+        assertEquals("", contextWords(Usage()))
+        val utc = java.time.ZoneId.of("UTC")
+        val today = java.time.LocalDate.of(2026, 12, 10)
+        fun at(day: Int) = java.time.LocalDate.of(2026, 12, day).atTime(9, 0).atZone(utc).toEpochSecond().toDouble()
+        assertEquals("Today", dayOf(at(10), today, utc))
+        assertEquals("Yesterday", dayOf(at(9), today, utc))
+        assertEquals("December 2026", dayOf(at(1), today, utc))
+    }
+
+    @Test fun parsesWhat060Added() {
+        val d = Parse.dashboard(JSONObject("""{"host":"h","role":"operator","agents":[{"id":"aider","name":"Aider","color":"#8fd3ff","custom":true,"installed":true}],
+            "sessions":[{"pid":3,"provider":"aider","cwd":"/w","model_name":"Sonnet","context":{"used":10,"window":100,"percent":10},"can_switch":true}],
+            "jobs":[{"id":"j","status":"running","stage":"Reading","provider":"aider","before":9}]}"""))
+        assertEquals("Aider", d.agent("aider").name)
+        assertEquals("Codex", d.agent("codex").name)                                  // not on this server: still has its name
+        assertEquals(Usage(10, 100, 10), d.sessions[0].context)
+        assertTrue(d.sessions[0].canSwitch)
+        assertEquals("Reading", d.jobs[0].stage)
+        val c = Parse.catalog(JSONObject("""{"agents":[{"id":"aider","name":"Aider","installed":true,"models":[{"id":"m","name":"M","efforts":["low"]}],
+            "default":{"model":"m","effort":"low"},"spec":{"name":"Aider","models":["m","n"]}}],"presets":[{"name":"Goose","command":"goose session"}],"can_add":true}"""))
+        assertEquals("m", c.offers["aider"]!!.model)
+        assertEquals("m, n", c.offers["aider"]!!.spec!!["models"])
+        assertEquals("goose session", c.presets[0]["command"])
+        val h = Parse.history(JSONObject("""{"items":[{"key":"claude:a","provider":"claude","resume":true,"why":""}],"total":1,"counts":{"claude":1},"hidden":2,"more":false}"""))
+        assertEquals(mapOf("claude" to 1), h.counts)
+        assertTrue(h.items[0].resume)
+    }
+
+    @Test fun olderServersStillWork() {
+        val d = Parse.dashboard(JSONObject("""{"host":"h","role":"operator","tools":["claude"],"sessions":[]}"""))
+        assertEquals(listOf("claude"), d.installed.map { it.id })
+        assertTrue(d.agents.none { it.summarise })
     }
 }

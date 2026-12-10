@@ -11,8 +11,8 @@ if [ -f "$old" ]; then
   rm -f "$old"
   rm -rf "$HOME/.local/share/agent-manager"
 fi
-mkdir -p "$dest/server" "$dest/web" "$HOME/.config/systemd/user"
-install -m 644 server/manager.py server/discovery.py server/conversation.py server/events.py "$dest/server/"
+mkdir -p "$dest/server/agents" "$dest/web" "$HOME/.config/systemd/user"
+for f in server/*.py server/agents/*.py; do case "$f" in */test_*) ;; *) install -m 644 "$f" "$dest/$f" ;; esac; done
 install -m 644 web/* "$dest/web/"
 cat > "$HOME/.config/systemd/user/idlebeat.service" <<UNIT
 [Unit]

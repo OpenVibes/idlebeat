@@ -56,7 +56,7 @@ class Store(context: Context) {
 
     fun remove(id: String) {
         saveServers(servers().filterNot { it.id == id })
-        prefs.edit().remove("key.$id").remove("cursor.$id").remove("folders.$id").apply()
+        prefs.edit().remove("key.$id").remove("cursor.$id").remove("folders.$id").remove("model.$id").apply()
         if (lastServer == id) lastServer = ""
     }
 
@@ -96,6 +96,19 @@ class Store(context: Context) {
     var lastAgent: String
         get() = prefs.getString("agent", "claude") ?: "claude"
         set(v) = prefs.edit().putString("agent", v).apply()
+
+    /** The model and effort last used with an agent on a server, offered again next time. */
+    fun usual(id: String, agent: String): Choice {
+        val raw = (prefs.getString("model.$id", "") ?: "").split('\n').firstOrNull { it.startsWith("$agent\t") } ?: return Choice("", "")
+        val parts = raw.split('\t')
+        return Choice(parts.getOrElse(1) { "" }, parts.getOrElse(2) { "" })
+    }
+
+    fun setUsual(id: String, agent: String, choice: Choice) {
+        val others = (prefs.getString("model.$id", "") ?: "").split('\n').filter { it.isNotEmpty() && !it.startsWith("$agent\t") }
+        val line = listOf(agent, choice.model.orEmpty(), choice.effort.orEmpty()).joinToString("\t")
+        prefs.edit().putString("model.$id", (others + line).joinToString("\n")).apply()
+    }
 
     // ---------------------------------------------------------------- settings
 

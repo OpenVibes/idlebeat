@@ -4,7 +4,7 @@
 <h1 align="center">Idlebeat</h1>
 <p align="center">
   The heartbeat of every coding agent, on every machine.<br>
-  Every Claude Code, Codex, Gemini CLI and agy session: working or idle, and where it runs.<br>
+  Every Claude Code, Codex, Gemini CLI, Antigravity and OpenCode session, running or long finished, from your phone.<br>
   Self-hosted. Over Tailscale. No cloud, no account.
 </p>
 <p align="center">
@@ -13,7 +13,7 @@
   <a href="#install-a-server">Install a server</a>
 </p>
 
-![The dashboard: seven agents grouped by project folder, two of them working](site/assets/shots/dashboard.png)
+![The dashboard: eight agents grouped by project folder, each with its model and how full its context is](site/assets/shots/dashboard.png)
 
 You start Claude Code in one project, Codex in another, a one-shot run over SSH, and an editor session you forgot about. Idlebeat puts them in one list per machine:
 
@@ -22,18 +22,26 @@ You start Claude Code in one project, Codex in another, a one-shot run over SSH,
 - **Where it lives**: Terminal, VS Code, Antigravity, the Claude app, an SSH login or a tmux session. One-shot runs (`claude -p`, `codex exec`) are tagged.
 - **Sandboxed** sessions (running in their own mount namespace, such as bubblewrap) are tagged.
 - **Your last prompt** under every session, so you know which one is which.
-- **Start** Claude Code, Codex, Gemini CLI or agy in a folder, with a first prompt, in a new tmux session; **attach** to it from anywhere; **stop** it when you're done.
+- **Start** any agent in a folder, with the model and effort you pick and a first prompt, in a new tmux session; **attach** to it from anywhere; **stop** it when you're done.
+- **Earlier sessions**: every conversation your agents have kept, newest first, with search. Read one, reopen it, or carry on in another agent.
+- **Context**: how full each session's context window is. **Compact** it in place, or have any agent write a brief that a new session (of any agent) carries on from.
+- **Model and effort**: switch either in a running session; the conversation stays.
+- **Any agent CLI**: OpenCode is built in, and you can add others (Qwen Code, Copilot CLI, Aider, your own…) from the app.
 - **Chat** with a session: open it to read your prompts and its replies (tool steps folded), send the next prompt, or watch its terminal and press keys.
 - **Subagents**: see what a Claude Code session handed off, which are still running, and read each one's own conversation.
 - **Files from your agents**: an MCP server on each machine lets agents send you a file, a folder or a note; it shows up in the app's inbox.
-- **Continue elsewhere**: when a session hits its usage limit, fork it in the same CLI with the full conversation, or hand it over to another CLI. **Export** any session as Markdown.
+- **Continue anywhere**: when a session hits its usage limit, fork it in the same CLI with the full conversation, or hand it over to another CLI. **Export** any session as Markdown.
 - **Account keys** per server: viewers can look, operators can also chat, start and stop, agent keys can only send files.
 
-It recognises `claude`, `codex`, `gemini` and `agy` (Antigravity CLI), including npm launchers, the Claude desktop app's sessions and editor integrations.
+It recognises `claude`, `codex`, `gemini`, `agy` (Antigravity CLI) and `opencode`, including npm launchers, the Claude desktop app's sessions and editor integrations, plus the CLIs you add yourself.
 
 <p align="center">
   <img src="site/assets/shots/chat.png" width="49%" alt="A session open beside the list: prompts, replies and a message box">
-  <img src="site/assets/shots/handoff.png" width="49%" alt="Continue elsewhere: a Codex session at its usage limit handed over to Claude Code">
+  <img src="site/assets/shots/history.png" width="49%" alt="Earlier sessions: every conversation the agents on this server have kept">
+</p>
+<p align="center">
+  <img src="site/assets/shots/compact.png" width="49%" alt="Compacting a session: one agent writes a brief, another carries on from it">
+  <img src="site/assets/shots/handoff.png" width="49%" alt="Continuing a Codex session that hit its usage limit in Claude Code">
 </p>
 
 ## Apps
@@ -41,31 +49,63 @@ It recognises `claude`, `codex`, `gemini` and `agy` (Antigravity CLI), including
 | | |
 |---|---|
 | **Mac app** | `Idlebeat-mac.dmg` from [Releases](https://github.com/OpenVibes/idlebeat/releases/latest). macOS 14+, Apple silicon and Intel. Shows **This Mac** with no setup, plus any servers you add. Ad-hoc signed, not notarised: right-click → Open the first time. |
-| **Android app** | `Idlebeat-android.apk` from [Releases](https://github.com/OpenVibes/idlebeat/releases/latest). Native (Kotlin + Jetpack Compose, 3 MB, Android 10+): every server's sessions, chat, terminal, subagents, files, and **notifications** when an agent finishes, needs you, hits a limit or sends a file. Reply right from the notification. |
+| **Android app** | `Idlebeat-android.apk` from [Releases](https://github.com/OpenVibes/idlebeat/releases/latest). Native (Kotlin + Jetpack Compose, 3 MB, Android 10+): every server's sessions, running and earlier, chat, models, compaction, terminal, subagents, files, and **notifications** when an agent finishes, needs you, hits a limit or sends a file. Reply right from the notification. |
 | **Browser** | Open `http://<server tailscale ip>:8840` on any device in your tailnet. |
 
 <p align="center">
   <img src="site/assets/shots/android-board.png" width="24%" alt="The Android app: agents on a server, grouped by folder">
   <img src="site/assets/shots/android-chat.png" width="24%" alt="A chat with a Claude Code session on the phone">
+  <img src="site/assets/shots/android-history.png" width="24%" alt="Earlier sessions on the phone">
+  <img src="site/assets/shots/android-model.png" width="24%" alt="Changing a session's model and effort on the phone">
+</p>
+<p align="center">
+  <img src="site/assets/shots/android-compact.png" width="24%" alt="Compacting a session on the phone">
+  <img src="site/assets/shots/android-handoff.png" width="24%" alt="Continuing a session in another agent on the phone">
   <img src="site/assets/shots/android-notification.png" width="24%" alt="Notifications: an agent needs you, one finished, one hit its usage limit, a file arrived">
-  <img src="site/assets/shots/android-handoff.png" width="24%" alt="Continue elsewhere on the phone">
 </p>
 
-**Mac app:** **Add server…** saves a server's address, a name and (optionally) its key, so you sign in once. Control-click a server to forget its key or remove it. ⌘R reconnects. In **This Mac**, **New session** opens the agent in Terminal in the folder you pick, and **Open folder** shows a session's folder in Finder. Click a session there to read its chat, subagents and export it; sessions on the Mac run in Terminal or an editor, so they're read-only, and **Continue elsewhere** opens the new session in Terminal.
+**Mac app:** **Add server…** saves a server's address, a name and (optionally) its key, so you sign in once. Control-click a server to forget its key or remove it. ⌘R reconnects. In **This Mac**, **New session** opens the agent in Terminal in the folder you pick, and **Open folder** shows a session's folder in Finder. Click a session there to read its chat, subagents and export it; sessions on the Mac run in Terminal or an editor, so they're read-only, and **Continue** opens the new session in Terminal. Earlier sessions on the Mac are listed too.
 
 **Android app:** add a server with its Tailscale address and a key, or open a pairing link (below). Keys are stored encrypted with Android's Keystore. Tap a session for its chat; long lists group by folder, filter by agent and search. **Settings** picks which notifications you get and how quickly (below).
 
 **Keyboard** (all clients): `/` search, `n` new session, `r` refresh, `Esc` close a panel.
 
-## Sessions: chat, subagents, files, handoffs
+## Sessions
 
 Click a session (operator key) to open it.
 
-- **Chat** reads the CLI's own transcript on that machine: Claude Code's `~/.claude/projects`, Codex's rollout file, Gemini CLI's saved chat. agy only stores your prompts, so only those show. Prompts you typed while the agent was busy are marked *sent while busy*.
+- **Chat** reads the CLI's own files on that machine: Claude Code's `~/.claude/projects`, Codex's `~/.codex/sessions`, Gemini CLI's saved chats, Antigravity's and OpenCode's databases. Prompts you typed while the agent was busy are marked *sent while busy*.
 - **Sending** works for sessions in tmux (the ones Idlebeat starts, or any you start in tmux yourself): the text is pasted into the pane and Enter is pressed. The **Terminal** tab shows the pane and has keys for menus (Esc, arrows, Enter, Tab, Ctrl-C). Sessions in a plain terminal or an editor are read-only.
 - **Subagents** lists the Claude Code subagents of a session, with their task, model, and whether they're still running; open one to read its conversation. *Ask to stop* sends the parent a prompt; subagents can't be killed from outside.
 - **Export** downloads the conversation as Markdown (the Mac app saves it to Downloads).
-- **Continue elsewhere** starts a new tmux session in the same folder. *Fork* (Claude Code and Codex, same CLI) resumes a copy of the session with the full conversation (`claude --resume … --fork-session`, `codex fork`). *Hand over* writes the conversation to `.idlebeat/handoff-*.md` in the project (with a `.gitignore` of its own) and starts any CLI with a prompt to read it and carry on. When a session shows a usage-limit message, a banner offers this.
+
+### Earlier sessions
+
+The **Earlier** tab lists every conversation the CLIs on that server still have on disk, with its folder, model and how full its context got. Search looks at titles, prompts, folders and models; one-shot runs (`claude -p`, `codex exec`) are hidden until you ask for them. Open one to read it, then **Continue**:
+
+- **Reopen it** in the same CLI, where it left off (`claude --resume`, `codex resume`, `opencode --session`…). A running session can be **forked** instead where the CLI allows it (Claude Code, Codex, OpenCode).
+- **Hand it over** to any other agent: Idlebeat writes the conversation to `.idlebeat/handoff-*.md` in the project (with a `.gitignore` of its own) and starts the new agent with a prompt to read it and carry on. When a session shows a usage-limit message, a banner offers this.
+
+### Context and compaction
+
+Each session shows how much of its model's context window it is using, read from the CLI's own records. **Compact** frees it up, in one of two ways:
+
+- **In place**: the CLI's own command (`/compact`, or `/compress` in Gemini CLI), typed into the session.
+- **Into a new session**: an agent of your choice, on the model you choose, reads the whole conversation and writes a short brief (goal, decisions, state, problems, next steps). A new session, in any agent, starts from that brief with an almost empty window. It runs as a job on the server, so you can close the app; the old session can be stopped once the new one is up.
+
+### Model and effort
+
+Pick both when you start or continue a session, or tap the model in an open one. The lists come from the CLIs themselves (what your account may use), and **Default** leaves the CLI's own setting alone. Switching in a running session reopens the same conversation with the new model; the CLI's usual default stays as it is.
+
+### Agents, and adding your own
+
+**Agents** (the sliders icon) lists the CLIs on that server and their models. To add another, pick a preset (Qwen Code, GitHub Copilot CLI, Aider, Cursor CLI, Goose, Crush) or describe your own: a name, a command, and, if it has them, how it takes a model, an effort, a first prompt and a compact command. Idlebeat then starts it, shows its terminal, types into it, and hands its work over. It can't read that CLI's own files, so its history is what its terminal showed.
+
+Adding a CLI means running a command as the service's user, so on a server that doesn't sandbox its agents it is off until you allow it there:
+
+```sh
+python3 ~/.local/share/idlebeat/server/manager.py custom-agents on
+```
 
 ### Notifications
 
@@ -97,7 +137,7 @@ Agents can only send files from inside the service user's home, never from hidde
 
 ## Install a server
 
-A server is any Linux machine with Python 3.8+, tmux, systemd user services and [Tailscale](https://tailscale.com). There is nothing to `pip install`.
+A server is any Linux machine with Python 3.9+, tmux, systemd user services and [Tailscale](https://tailscale.com). There is nothing to `pip install`.
 
 From a clone of this repo on your Mac or Linux machine:
 
@@ -122,7 +162,7 @@ python3 ~/.local/share/idlebeat/server/manager.py account bot --role agent      
 python3 ~/.local/share/idlebeat/server/manager.py revoke phone
 ```
 
-Viewers see the list (without prompts). Operators also see prompts and chats, can send prompts, and can start an agent in a new tmux session (in `~/Desktop` by default, or any folder inside the service user's home) and stop sessions that Idlebeat started. Sessions it didn't start are never stopped from the dashboard. Restarting or updating the service leaves the sessions it launched running (`KillMode=process`).
+Viewers see the list (without prompts). Operators also see prompts, chats and earlier sessions, can send prompts, switch models, compact, add agent CLIs, start an agent in a new tmux session (in `~/Desktop` by default, or any folder inside the service user's home) and stop sessions that Idlebeat started. Sessions it didn't start are never stopped from the dashboard. Restarting or updating the service leaves the sessions it launched running (`KillMode=process`).
 
 Browsers keep the key in local storage when **Remember on this device** is on (the default), otherwise only for the tab. The Mac app keeps keys in `~/Library/Application Support/Idlebeat/keys.json` (mode 600).
 
@@ -132,7 +172,7 @@ Browsers keep the key in local storage when **Remember on this device** is on (t
 python3 server/manager.py demo     # http://127.0.0.1:8841, key: demo
 ```
 
-The real dashboard with made-up sessions that switch between working and idle, made-up chats, subagents and inbox files. Starting, stopping and sending only change the demo's in-memory state (a sent prompt gets a made-up reply). Every screenshot here comes from it.
+The real dashboard with made-up sessions that switch between working and idle, made-up chats, earlier sessions, subagents and inbox files. Starting, stopping and sending only change the demo's in-memory state (a sent prompt gets a made-up reply). Every screenshot here comes from it.
 
 ## How it works
 
@@ -141,33 +181,44 @@ The real dashboard with made-up sessions that switch between working and idle, m
     │
     ├── http://100.x.y.z:8840 ──▶ server/manager.py (user service, Tailscale address only)
  Phone app                         ├─ discovery.py reads /proc: exe, cwd, tty, CPU, memory, mount namespace
- Browser                           ├─ tmux: which pane a session is in; prompts are pasted into it
-                                   ├─ conversation.py reads each CLI's own transcript files
- Agent CLIs ── POST /mcp ────────▶ ├─ inbox: files and notes from send_file / send_note
+ Browser                           ├─ agents/: one adapter per CLI (its history, models, context, commands)
+                                   ├─ launch.py, terminal.py: tmux; prompts are pasted into the pane
+                                   ├─ compact.py: an agent writes the brief a new session starts from
+ Agent CLIs ── POST /mcp ────────▶ ├─ inbox.py: files and notes from send_file / send_note
                                    └─ events.py: what changed, for notifications (GET /api/events)
 ```
 
 - **Working** means the agent and its child processes used more than 5% CPU in the last refresh; the dashboard keeps it for 20 seconds so it doesn't flicker. It's a hint: an agent waiting on a slow model reply can read as idle.
 - An idle CLI waiting for your input still counts as running. A closed one disappears on the next refresh (every 7 seconds while the page is visible).
-- Wrappers and renamed binaries that don't look like one of the four CLIs are not shown.
+- Wrappers and renamed binaries that don't look like one of the CLIs it knows, or one you added, are not shown.
 
 ## Development
 
 ```
-server/   manager.py (HTTP API, accounts, tmux, MCP, inbox), discovery.py (process scan, Linux and macOS),
-          conversation.py (transcripts, export, handoff), demo.py, install.sh, tests
-web/      the dashboard: index.html, style.css, app.js, no build step (served by the server, bundled in the Mac app)
+server/   Python standard library only
+          manager.py       the service and its command line
+          api.py           the HTTP API: who may do what
+          agents/          one file per CLI (claude, codex, gemini, agy, opencode), custom.py for the ones you add
+          discovery.py     which agents are running (Linux and macOS)
+          sessions.py      a running process matched to its conversation; history.py: the ones that ended
+          conversation.py  reading, export, hand-over; transcript.py: the pieces the CLIs' logs share
+          launch.py        starting, reopening, switching; compact.py: compaction; terminal.py: tmux
+          inbox.py, events.py, state.py, places.py    files from agents, notifications, storage, folders
+          local.py         the same for the Mac app's This Mac view, without a service
+          demo.py, install.sh, test_*.py
+web/      the dashboard: plain HTML, CSS and JS, no build step (served by the server, bundled in the Mac app)
 macos/    App.swift (SwiftUI + WKWebView), build.sh, make-icon.py
 android/  the Android app: Kotlin + Jetpack Compose, no WebView (Logic.kt has the unit-tested parts)
 site/     the website (GitHub Pages), no build step
 ```
 
-- Tests: `python3 -m unittest discover -s server -v` (Python 3.8+, any OS).
+- A new built-in CLI is one file in `server/agents/`: a subclass of `Agent` (`base.py`) that says how to find its conversations, read them and start it.
+- Tests: `python3 -m unittest discover -s server -v` (Python 3.9+, any OS).
 - Mac app: `macos/build.sh` writes a universal `dist/Idlebeat.app`; `macos/build.sh --dmg` adds `dist/Idlebeat-<version>.dmg`. Needs the Xcode command-line tools. `python3 macos/make-icon.py` redraws the icon (Pillow).
 - Layout check without screen recording: `open -n -W --env IDLEBEAT_SNAPSHOT=/tmp/x.png --env IDLEBEAT_SNAPSHOT_SIZE=1300x860 --env IDLEBEAT_SNAPSHOT_SERVER=http://127.0.0.1:8841/ --env IDLEBEAT_SNAPSHOT_TOKEN=demo "dist/Idlebeat.app"` with the demo running. Launch it through `open`: started directly from a shell it gets no window.
 - Android: `android/build.sh test|debug|release` (JDK 17+ and the Android SDK; `release` writes `android/dist/Idlebeat-<version>.apk`). Release builds need your own key in `android/keystore/` (`key.properties` with `storeFile`, `storePassword`, `keyAlias`, `keyPassword`); they never fall back to the debug key.
-- Android layout checks: debug builds accept any server address and take test extras, for example `adb shell am start -n dev.openvibes.idlebeat/.MainActivity --es test_server http://10.0.2.2:8841 --es test_key demo --es test_open chat:41207` (also `board`, `terminal:<pid>`, `subs:<pid>`, `inbox`, `settings`, `new`, `handoff:<pid>`, `servers`, `add`). `IDLEBEAT_DEMO_EVENTS=0` stops the demo's made-up notifications (default: one every 20 s).
+- Android layout checks: debug builds accept any server address and take test extras, for example `adb shell am start -n dev.openvibes.idlebeat/.MainActivity --es test_server http://10.0.2.2:8841 --es test_key demo --es test_open chat:41207` (also `board`, `past`, `terminal:<pid>`, `subs:<pid>`, `carry-on:<pid>`, `switch:<pid>`, `compact:<pid>`, `inbox`, `agents`, `agent-form`, `settings`, `new`, `servers`, `add`). `IDLEBEAT_DEMO_EVENTS=0` stops the demo's made-up notifications (default: one every 20 s).
 
 ## License
 
-MIT. Not affiliated with Anthropic, OpenAI or Google; Claude Code, Codex, Gemini and Antigravity are their owners' trademarks.
+MIT. Not affiliated with Anthropic, OpenAI, Google or OpenCode; Claude Code, Codex, Gemini, Antigravity and OpenCode are their owners' trademarks.

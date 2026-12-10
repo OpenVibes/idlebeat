@@ -3,7 +3,7 @@
     python3 server/manager.py demo [--port 8841]
 
 Binds 127.0.0.1 only. Sign in with the key `demo`. Nothing here touches the real machine:
-sessions are invented and "New session" / "Stop" only change this in-memory list.
+sessions are invented, and starting, stopping or compacting one only changes these lists in memory.
 """
 import json
 import os
@@ -15,29 +15,92 @@ import time
 import urllib.parse
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 
+import agents
 import events
+from agents import custom
+from api import ASSETS, VERSION, WEB
 
-WEB = Path(__file__).resolve().parents[1] / "web"
-ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-          "/style.css": ("style.css", "text/css"), "/icon.svg": ("icon.svg", "image/svg+xml")}
 HOME = "/home/demo"
 KEY = "demo"
 
 _lock = threading.Lock()
 _started = time.time()
-# pid, agent, folder, where, mode, tmux, managed, sandboxed, age (s) at start, memory MB, busy share
+
+
+def session(pid, agent, folder, where, age, rss, share, model="", effort="", used=0, tmux="", mode="interactive"):
+    """One running session. `share` is how much of the time it is busy; sessions in tmux are Idlebeat's own."""
+    return dict(pid=pid, provider=agent, cwd=HOME + "/" + folder, where=where, age=age, rss=rss << 20, share=share, model=model, effort=effort,
+                used=used, tmux=tmux, managed=bool(tmux), sandboxed=bool(tmux), mode=mode, key="")
+
+
 _sessions = [
-    [41207, "claude", "projects/orbit-api", "tmux", "interactive", "claude-7c21e0", True, True, 3 * 3600 + 720, 412, .7],
-    [41388, "codex", "projects/orbit-api", "tmux", "interactive", "codex-19be44", True, True, 2 * 3600 + 300, 236, .5],
-    [52011, "claude", "projects/orbit-api", "VS Code", "ide", "", False, False, 47 * 60, 318, .25],
-    [52990, "gemini", "projects/pixel-garden", "Terminal", "interactive", "", False, False, 25 * 60, 198, .4],
-    [53120, "agy", "projects/pixel-garden", "tmux", "interactive", "agy-5d0a91", True, True, 18 * 60, 264, .15],
-    [54002, "claude", "notes", "SSH", "headless", "", False, False, 95, 171, .9],
-    [54410, "codex", "dotfiles", "Terminal", "interactive", "", False, False, 9 * 3600 + 1200, 144, 0],
+    session(41207, "claude", "projects/orbit-api", "tmux", 3 * 3600 + 720, 412, .7, "opus", "high", 148000, "claude-7c21e0"),
+    session(41388, "codex", "projects/orbit-api", "tmux", 2 * 3600 + 300, 236, .5, "gpt-6.2-sol", "medium", 233000, "codex-19be44"),
+    session(52011, "claude", "projects/orbit-api", "VS Code", 47 * 60, 318, .25, "sonnet", "medium", 41000, mode="ide"),
+    session(52990, "gemini", "projects/pixel-garden", "Terminal", 25 * 60, 198, .4, "gemini-4-hydrogen", "", 92000),
+    session(53120, "agy", "projects/pixel-garden", "tmux", 18 * 60, 264, .15, "gemini-4-neon", "xhigh", 117000, "agy-5d0a91"),
+    session(53377, "opencode", "projects/tide-tables", "tmux", 12 * 60, 301, .35, "opencode/big-pickle", "", 23000, "opencode-e81c07"),
+    session(54002, "claude", "notes", "SSH", 95, 171, .9, "haiku", "", 9000, mode="headless"),
+    session(54410, "aider", "dotfiles", "tmux", 9 * 3600 + 1200, 144, 0, "gpt-6.2-sol", "low", 0, "aider-04d2bb"),
 ]
 
+
+# ---------------------------------------------------------------- agents and models
+
+def model(ident, name, note="", efforts=(), window=0, usual=""):
+    return dict(id=ident, name=name, note=note, efforts=list(efforts), default_effort=usual, window=window)
+
+
+CLAUDE, CODEX = ("low", "medium", "high", "xhigh", "max"), ("low", "medium", "high", "xhigh")
+MODELS = {
+    "claude": ([model("opus", "Opus 5.5", "The most capable", CLAUDE, 1000000), model("sonnet", "Sonnet 5.5", "Quick and capable", CLAUDE, 1000000),
+                model("haiku", "Haiku 5.5", "The quickest", CLAUDE, 200000)], CLAUDE, dict(model="opus", effort="high")),
+    "codex": ([model("gpt-6.2-astra", "GPT-6.2-Astra", "For complex coding", CODEX, 258400, "medium"),
+               model("gpt-6.2-sol", "GPT-6.2-Sol", "For everyday work", CODEX, 258400, "low")], CODEX, dict(model="gpt-6.2-astra", effort="high")),
+    "gemini": ([model("gemini-4-carbon", "Gemini 4 Carbon", "The most capable", window=1048576),
+                model("gemini-4-hydrogen", "Gemini 4 Hydrogen", "The quickest", window=1048576)], (), dict(model="gemini-4-carbon", effort="")),
+    "agy": ([model("gemini-4-neon", "Gemini 4 Neon", "", CODEX, 1048576, "high"), model("gemini-4-hydrogen", "Gemini 4 Hydrogen", "", CODEX, 1048576, "medium")],
+            CODEX, dict(model="gemini-4-neon", effort="high")),
+    "opencode": ([model("opencode/big-pickle", "Big Pickle", "opencode, free", window=200000),
+                  model("opencode/deepseek-v4.1-flash-free", "DeepSeek V4.1 Flash", "opencode, free", ("low", "high"), 200000)]
+                 + [model("openrouter/" + i, n, "openrouter", window=w) for i, n, w in (
+                     ("qwen3-coder", "Qwen3 Coder", 262144), ("glm-5", "GLM 5", 200000), ("kimi-k3", "Kimi K3", 262144), ("mistral-large", "Mistral Large", 128000))],
+                 (), dict(model="opencode/big-pickle", effort="")),
+}
+AIDER = dict(id="aider", name="Aider", command="aider", model_args="--model {model}", effort_args="--reasoning-effort {effort}", prompt_args="",
+             models=["gpt-6.2-sol", "sonnet"], efforts=["low", "medium", "high"], compact="", process="", color="#8fd3ff")
+_custom = [custom.Custom(custom.clean(AIDER))]
+
+
+def everyone():
+    return [dict(a.describe(), installed=True) for a in agents.BUILTIN + tuple(_custom)]
+
+
+def agent(ident):
+    return next((a for a in everyone() if a["id"] == ident), None)
+
+
+def catalog():
+    out = []
+    for a in everyone():
+        found, efforts, usual = MODELS.get(a["id"], ([], (), dict(model="", effort="")))
+        own = next((c for c in _custom if c.id == a["id"]), None)
+        out.append(dict(a, models=own.models() if own else found, efforts=list(own.efforts if own else efforts), default=usual, asking=False))
+    taken = [a["id"] for a in out]
+    return dict(agents=out, presets=[p for p in custom.PRESETS if p["id"] not in taken], can_add=True, jailed=True,
+                folders=list(dict.fromkeys(x["cwd"] for x in sorted(_past, key=lambda x: -x["updated"]))))
+
+
+def look(x):
+    """The model and context of a session, the way the server words them."""
+    found = next((m for a in catalog()["agents"] if a["id"] == x["provider"] for m in a["models"] if m["id"] == x["model"]), None)
+    window = found["window"] if found else 0
+    return dict(model=x["model"], model_name=found["name"] if found else x["model"], effort=x["effort"],
+                context=dict(used=x["used"], window=window, percent=min(100, round(x["used"] * 100 / window)) if window else 0))
+
+
+# ---------------------------------------------------------------- what was said
 
 T0 = time.time()
 
@@ -90,9 +153,23 @@ _talk = {
         dict(role="agent", text="Exported the 14 sprites at 64 px into `assets/2x/` and switched the loader to `srcset`.", at=ago(20))]),
     54002: dict(title="", session="n-demo", subagents=[], messages=[
         dict(role="user", text="Summarise this week's notes into notes/weekly.md", at=ago(1.5))]),
-    54410: dict(title="", session="d-demo", subagents=[], messages=[
+    53377: dict(title="Tide chart for the harbour", session="o-demo", subagents=[], messages=[
+        dict(role="user", text="Plot the next seven days of tides for the harbour as one SVG.", at=ago(11)),
+        tool("read: data/harbour.csv", ago(10)), tool("write: charts/week.svg", ago(8)),
+        dict(role="agent", text="`charts/week.svg` has all seven days, with high water labelled. The spring tide on Saturday reaches 4.6 m.", at=ago(7))]),
+    54410: dict(title="", session="aider-04d2bb", subagents=[], partial=True, messages=[
         dict(role="user", text="Clean up my zsh aliases and remove the ones I never use.", at=ago(560)),
-        dict(role="agent", text="Removed 23 unused aliases, kept a backup at `~/.zsh_aliases.bak`.", at=ago(555))]),
+        dict(role="screen", text=""" Aider
+ Model: gpt-6.2-sol with diff edit format
+ Git repo: .git with 41 files
+
+> Clean up my zsh aliases and remove the ones I never use.
+
+ Removed 23 aliases that don't appear in your shell history.
+ Applied edit to .zsh_aliases
+ Commit 4e1d0a9 chore: drop unused aliases
+
+> """, at=None)]),
 }
 
 _inbox = [
@@ -142,33 +219,115 @@ SCREEN = """ ✻ Updating docs/api.md
 """
 
 
+# ---------------------------------------------------------------- earlier sessions
+
+def earlier(hours, agent_, folder, title, prompt, model_, effort="", used=0, one_shot=False, reply=""):
+    key = agent_ + ":" + secrets.token_hex(6)
+    return dict(key=key, provider=agent_, session=key.split(":")[1], cwd=HOME + "/" + folder, title=title, prompt=prompt, created=T0 - hours * 3600 - 1500,
+                updated=T0 - hours * 3600, size=60000, one_shot=one_shot, model=model_, effort=effort, used=used, reply=reply)
+
+
+_past = [
+    earlier(1.2, "claude", "projects/orbit-api", "Add OpenAPI docs", "Document every /v1 endpoint with OpenAPI and serve it at /docs", "opus", "high", 214000,
+            reply="All 14 endpoints are documented and `/docs` serves them. The examples come from the test fixtures, so they can't drift."),
+    earlier(3.5, "opencode", "projects/tide-tables", "Parse the harbour PDF", "Turn the harbour office's tide PDF into a CSV", "opencode/big-pickle", "", 58000),
+    earlier(5, "codex", "projects/orbit-api", "Fix flaky websocket test", "test_reconnect fails one time in ten on CI, find out why", "gpt-6.2-astra", "high", 171000,
+            reply="It was a race: the client reconnected before the server had closed the old socket. The test waits for the close frame now; 500 runs passed."),
+    earlier(7, "claude", "notes", "Weekly summary", "Summarise this week's notes", "haiku", "", 12000, one_shot=True),
+    earlier(22, "agy", "projects/pixel-garden", "Level-up animation", "Design three level-up animations and let me pick one", "gemini-4-neon", "high", 96000),
+    earlier(25, "claude", "projects/pixel-garden", "Save games in IndexedDB", "Move save games from localStorage to IndexedDB without losing anyone's garden", "sonnet", "medium", 388000),
+    earlier(28, "aider", "dotfiles", "Port prompt to starship", "Port my zsh prompt to starship", "sonnet"),
+    earlier(31, "gemini", "projects/pixel-garden", "Pixel art palette", "Suggest a 16-colour palette for autumn", "gemini-4-carbon", "", 21000),
+    earlier(52, "codex", "projects/tide-tables", "Moon phase maths", "Work out the moon phase for any date without a library", "gpt-6.2-sol", "medium", 64000),
+    earlier(55, "claude", "projects/orbit-api", "Audit the auth middleware", "Find every place that reads the API key header", "opus", "xhigh", 720000),
+    earlier(76, "claude", "projects/orbit-api", "Postgres migration plan", "Plan the move from SQLite to Postgres with no downtime", "opus", "max", 455000),
+    earlier(101, "opencode", "notes", "Recipe index", "Make an index page for my recipes", "openrouter/qwen3-coder", "", 33000),
+    earlier(126, "codex", "dotfiles", "Faster shell startup", "zsh takes 900 ms to start, make it faster", "gpt-6.2-sol", "low", 48000),
+    earlier(240, "claude", "projects/pixel-garden", "First playable garden", "Build a tiny garden game in one HTML file", "sonnet", "high", 162000),
+    earlier(310, "agy", "projects/tide-tables", "Harbour map", "Draw the harbour as an SVG map", "gemini-4-hydrogen", "medium", 41000),
+    earlier(500, "claude", "notes", "Reading list", "Sort my reading list by how long each book is", "haiku", "", 15000),
+]
+
+
+def past_item(x):
+    a = agent(x["provider"]) or dict(resume=False, fork=False)
+    return dict({k: v for k, v in x.items() if k not in ("reply", "used", "messages")}, **dict(look(x), pid=0, resume=a["resume"], fork=a["fork"], why=""))
+
+
+def history(q):
+    words = q.get("q", "").lower().split()
+    found, counts, hidden = [], {}, 0
+    for x in sorted(_past, key=lambda x: -x["updated"]):
+        if not all(w in " ".join((x["title"], x["prompt"], x["cwd"], x["model"], x["provider"])).lower() for w in words):
+            continue
+        mine = q.get("agent", "") in ("", x["provider"])
+        if x["one_shot"] and q.get("one_shot") != "1":
+            hidden += mine
+            continue
+        counts[x["provider"]] = counts.get(x["provider"], 0) + 1
+        if mine:
+            found.append(past_item(x))
+    offset, limit = int(q.get("offset", 0)), int(q.get("limit", 40))
+    return dict(items=found[offset:offset + limit], total=len(found), counts=counts, hidden=hidden, more=offset + limit < len(found))
+
+
+def into_the_past(x):
+    """A session that was stopped: it can still be read and reopened."""
+    talk = _talk.get(x["pid"])
+    if talk and talk.get("session"):
+        _past.append(dict(key=x["provider"] + ":" + talk["session"], provider=x["provider"], session=talk["session"], cwd=x["cwd"], title=talk.get("title", ""),
+                          prompt=last_prompt(x["pid"]), created=_started - x["age"], updated=time.time(), size=60000, one_shot=False, model=x["model"],
+                          effort=x["effort"], used=x["used"], reply="", messages=talk["messages"]))
+
+
+def past_conversation(key):
+    x = next((x for x in _past if x["key"] == key), None)
+    if not x:
+        return None
+    at = x["updated"]
+    msgs = [dict(role="user", text=x["prompt"], at=at - 1400), dict(role="agent", text="I'll read the code first, then come back with a plan.", at=at - 1380),
+            tool("Read: README.md", at - 1300), tool("Grep: TODO", at - 1290), tool("Edit: 3 files", at - 700), tool("Bash: make test", at - 300),
+            dict(role="agent", text=x["reply"] or "Done. The tests pass, and the changes are in three files.", at=at)]
+    msgs = x.get("messages") or msgs
+    a = agent(x["provider"])
+    return dict(look(x), provider=x["provider"], name=a["name"], key=key, session=x["session"], status="", title=x["title"], cwd=x["cwd"], messages=msgs, subagents=[],
+                limit="", partial=False, source="demo", can_fork=a["fork"], total=len(msgs), pid=0)
+
+
+# ---------------------------------------------------------------- what runs now
+
 def last_prompt(pid):
     users = [m for m in _talk.get(pid, {}).get("messages", []) if m["role"] == "user"]
     return users[-1]["text"] if users else ""
+
+
+def by_pid(pid):
+    return next((x for x in _sessions if x["pid"] == pid), None)
 
 
 def snapshot(role):
     now = time.time()
     rows = []
     with _lock:
-        for pid, tool_, folder, where, mode, tmux, managed, jail, age, mem, share in _sessions:
+        about = {a["id"]: a for a in everyone()}
+        for x in _sessions:
             # A session is busy in stretches: flip a slow coin per 20-second window.
-            window = int((now - _started) / 20)
-            busy = random.Random(pid * 7919 + window).random() < share
+            busy = random.Random(x["pid"] * 7919 + int((now - _started) / 20)).random() < x["share"]
             cpu = random.uniform(9, 46) if busy else random.uniform(0, 1.5)
-            subs = sum(1 for s in _talk.get(pid, {}).get("subagents", []) if s["status"] == "running")
-            row = dict(pid=pid, parent=1, provider=tool_, cwd=f"{HOME}/{folder}", age=int(age + now - _started),
-                       terminal=f"/dev/pts/{pid % 9}" if where in ("tmux", "Terminal", "SSH") else "",
-                       sandboxed=jail, where=where, mode=mode, cpu=round(cpu, 1), rss=mem << 20,
-                       active=cpu >= 5, tmux=tmux, managed=managed, prompt=last_prompt(pid), subagents=subs)
-            if tool_ == "claude":
-                row["status"] = "waiting" if pid == 52011 else "busy" if busy else "idle"
+            talk = _talk.get(x["pid"], {})
+            row = dict({k: v for k, v in x.items() if k not in ("share", "used")}, **look(x))
+            row.update(parent=1, age=int(x["age"] + now - _started), terminal=f"/dev/pts/{x['pid'] % 9}" if x["where"] in ("tmux", "Terminal", "SSH") else "",
+                       cpu=round(cpu, 1), active=cpu >= 5, prompt=last_prompt(x["pid"]), title=talk.get("title", ""), session=talk.get("session", ""),
+                       subagents=sum(1 for s in talk.get("subagents", []) if s["status"] == "running"),
+                       can_switch=x["managed"] and about[x["provider"]]["switch"], can_compact=bool(x["tmux"]) and about[x["provider"]]["compact"])
+            if x["provider"] == "claude":
+                row["status"] = "waiting" if x["pid"] == 52011 else "busy" if busy else "idle"
             rows.append(row)
         unseen = [i for i in _inbox if not i["seen"]]
+        jobs = [dict(j) for j in _jobs if j["status"] == "running"]
     rows.sort(key=lambda r: r["age"])
-    return dict(host="demo-server", account="demo", role=role, os="linux", home=HOME, version="0.5.0",
-                tools=["claude", "codex", "gemini", "agy"], sessions=rows,
-                inbox=dict(unseen=len(unseen), newest=dict(unseen[0], url=link(unseen[0])) if unseen else None))
+    return dict(host="demo-server", account="demo", role=role, os="linux", home=HOME, version=VERSION, tools=list(about), agents=list(about.values()),
+                sessions=rows, jobs=jobs, inbox=dict(unseen=len(unseen), newest=dict(unseen[0], url=link(unseen[0])) if unseen else None))
 
 
 def link(item):
@@ -176,9 +335,10 @@ def link(item):
 
 
 def conversation(pid, subagent=""):
-    t = _talk.get(pid) or dict(messages=[], subagents=[])
-    tool_ = next((s[1] for s in _sessions if s[0] == pid), "claude")
-    names = {"claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "agy": "Antigravity (agy)"}
+    t, x = _talk.get(pid) or dict(messages=[], subagents=[]), by_pid(pid)
+    if not x:
+        return None
+    a = agent(x["provider"])
     msgs = t["messages"]
     if subagent:
         sub = next((s for s in t["subagents"] if s["id"] == subagent), None)
@@ -190,29 +350,78 @@ def conversation(pid, subagent=""):
                 tool("Bash: pytest -q tests/integration", sub["at"] + 150)]
         if sub["status"] == "done":
             msgs.append(dict(role="agent", text="Two places read the key: `auth.resolve_key()` and the legacy `/v0` shim, which skips it.", at=sub["last"]))
-    return dict(provider=tool_, name=names[tool_], session=t.get("session", ""), status="", title=t.get("title", ""),
-                messages=msgs, subagents=t.get("subagents", []), limit=t.get("limit", "") if not subagent else "",
-                partial=t.get("partial", False), source="demo", can_fork=tool_ in ("claude", "codex"), total=len(msgs))
+    return dict(look(x), provider=a["id"], name=a["name"], key=a["id"] + ":" + t.get("session", ""), session=t.get("session", ""), status="", title=t.get("title", ""),
+                cwd=x["cwd"], messages=msgs, subagents=t.get("subagents", []), limit=t.get("limit", "") if not subagent else "",
+                partial=t.get("partial", False), source="demo", can_fork=a["fork"], total=len(msgs), pid=pid)
 
 
-def markdown(pid):
-    c = conversation(pid)
+# ---------------------------------------------------------------- doing things
+
+def begin(provider, cwd, first, model_="", effort="", used=0, title="", messages=()):
+    pid = 60000 + len(_sessions) + secrets.randbelow(90) * 100
+    name = provider + "-" + secrets.token_hex(3)
+    usual = MODELS.get(provider, ((), (), dict(model="", effort="")))[2]
+    _sessions.append(dict(session(pid, provider, "", "tmux", -(time.time() - _started), 150, .6, model_ or usual["model"], effort or usual["effort"], used, name), cwd=cwd))
+    _talk[pid] = dict(title=title, session=secrets.token_hex(6), subagents=[],
+                      messages=list(messages) + ([dict(role="user", text=first, at=time.time())] if first else []))
+    if first:
+        reply_later(pid)
+    return name
+
+
+def source(data):
+    """(conversation, cwd) a request is about."""
+    c = past_conversation(data["key"]) if data.get("key") else conversation(data.get("pid"))
+    return c, c["cwd"] if c else ""
+
+
+_jobs = []
+
+
+def compact(data):
+    convo, cwd = source(data)
+    into = data.get("into") or {}
+    reader = into.get("provider") or data.get("provider")
+    job = dict(id=secrets.token_hex(6), kind="compact", status="running", stage="Reading the conversation", provider=convo["provider"], writer=data.get("provider"),
+               into=reader, title=convo["title"], cwd=cwd, key=convo["key"], pid=convo["pid"], before=convo["context"]["used"], name="", file="", error="",
+               started=time.time(), ended=0)
+    _jobs.insert(0, job)
+
+    def run():
+        for seconds, stage in ((2, agent(job["writer"])["name"] + " is writing the summary"), (6, "Starting " + agent(reader)["name"])):
+            time.sleep(seconds)
+            job["stage"] = stage
+        time.sleep(1.5)
+        with _lock:
+            brief = "Where things stand: the limiter works and is tested; the docs and the write path to Postgres are left. Ready when you are."
+            name = begin(reader, cwd, "", into.get("model") or "", into.get("effort") or "", 4200, convo["title"],
+                         [dict(role="user", text="Read .idlebeat/brief-demo.md and carry on.", at=time.time()), dict(role="agent", text=brief, at=time.time())])
+            if data.get("stop"):
+                _sessions[:] = [x for x in _sessions if x["pid"] != job["pid"]]
+            job.update(status="done", stage="Done", name=name, ended=time.time())
+    threading.Thread(target=run, daemon=True).start()
+    return dict(job)
+
+
+def markdown(c):
     lines = ["# " + (c["title"] or "Session") + " · " + c["name"], ""]
     for m in c["messages"]:
         lines += ["## User" if m["role"] == "user" else "### " + c["name"] if m["role"] == "agent" else "-", "", m["text"], ""]
     return "\n".join(lines)
 
 
-def reply_later(pid, text):
+def reply_later(pid):
     def run():
         time.sleep(2.5)
         with _lock:
             talk = _talk.setdefault(pid, dict(messages=[], subagents=[]))
             talk["messages"].append(tool("Read: README.md", time.time()))
             talk["messages"].append(dict(role="agent", text="On it. (This is the demo server: replies are made up.)", at=time.time()))
-            row = next((x for x in _sessions if x[0] == pid), None)
+            row = by_pid(pid)
+            if row:
+                row["used"] += 2600
         if row:
-            events.emit("finished", pid=pid, provider=row[1], cwd=f"{HOME}/{row[2]}", tmux=row[5],
+            events.emit("finished", pid=pid, provider=row["provider"], cwd=row["cwd"], tmux=row["tmux"],
                         title=_talk.get(pid, {}).get("title", ""), text="On it. (This is the demo server: replies are made up.)", worked=3)
     threading.Thread(target=run, daemon=True).start()
 
@@ -244,7 +453,11 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/dl/"):
             parts = path.split("/")
             if parts[2] == "export":
-                return self.reply(200, markdown(int(parts[3])).encode(), "text/markdown",
+                ident = urllib.parse.unquote(parts[3])
+                convo = conversation(int(ident)) if ident.isdigit() else past_conversation(ident)
+                if not convo:
+                    return self.reply(404, "That session has ended")
+                return self.reply(200, markdown(convo).encode(), "text/markdown",
                                   {"Content-Disposition": "attachment; filename=conversation.md"})
             item = next((i for i in _inbox if i["id"] == parts[3]), None)
             if not item:
@@ -268,15 +481,21 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/inbox":
             with _lock:
                 return self.reply(200, dict(items=[dict(i, url=link(i)) for i in _inbox]))
+        if path == "/api/agents":
+            return self.reply(200, catalog())
+        if path == "/api/history":
+            return self.reply(200, history(q))
+        if path == "/api/jobs":
+            return self.reply(200, dict(jobs=_jobs))
         pid = int(q.get("pid", "0") or 0)
         if path == "/api/conversation":
             with _lock:
-                c = conversation(pid, q.get("subagent", ""))
-            return self.reply(200, c) if c else self.reply(404, "Unknown subagent")
+                c = past_conversation(q["key"]) if q.get("key") else conversation(pid, q.get("subagent", ""))
+            return self.reply(200, c) if c else self.reply(404, "That session is gone")
         if path == "/api/screen":
             return self.reply(200, dict(text=SCREEN))
         if path == "/api/export":
-            return self.reply(200, dict(url="/dl/export/%d/0/demo/conversation.md" % pid))
+            return self.reply(200, dict(url="/dl/export/%s/0/demo/conversation.md" % urllib.parse.quote(q.get("key") or str(pid), safe="")))
         self.reply(404, "Unknown endpoint")
 
     def do_POST(self):
@@ -287,29 +506,58 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self.reply(400, "Invalid request")
         with _lock:
-            if self.path in ("/api/start", "/api/handoff") and data.get("provider") in ("claude", "codex", "gemini", "agy"):
-                tool_ = data["provider"]
-                if self.path == "/api/handoff":
-                    src = next((s for s in _sessions if s[0] == data.get("pid")), None)
-                    folder = src[2] if src else "Desktop"
-                    first = "Read .idlebeat/handoff-demo.md and carry on with the user's last request."
+            options = data.get("model") or "", data.get("effort") or ""
+            if self.path == "/api/start" and agent(data.get("provider")):
+                cwd = str(data.get("cwd") or "~/Desktop").replace("~", HOME, 1)
+                return self.reply(200, dict(ok=True, name=begin(data["provider"], cwd, data.get("prompt") or "", *options), cwd=cwd))
+            if self.path in ("/api/handoff", "/api/compact") and not data.get("here"):
+                convo, cwd = source(data)
+                if not convo or not agent(data.get("provider")):
+                    return self.reply(404, "That session has ended")
+                if self.path == "/api/compact":
+                    return self.reply(200, dict(ok=True, job=compact(data)))
+                if data.get("mode") in ("resume", "fork"):
+                    name = begin(data["provider"], cwd, data.get("note") or "", *options, convo["context"]["used"], convo["title"], convo["messages"])
                 else:
-                    folder = str(data.get("cwd") or "~/Desktop").replace("~/", "").strip("/") or "Desktop"
-                    first = data.get("prompt") or ""
-                name = tool_ + "-" + secrets.token_hex(3)
-                pid = 60000 + len(_sessions)
-                _sessions.append([pid, tool_, folder, "tmux", "interactive", name, True, True,
-                                  -(time.time() - _started), 150, .6])
-                _talk[pid] = dict(messages=[dict(role="user", text=first, at=time.time())] if first else [], subagents=[])
-                return self.reply(200, {"ok": True, "name": name, "cwd": f"{HOME}/{folder}"})
+                    name = begin(data["provider"], cwd, "Read .idlebeat/handoff-demo.md and carry on with the user's last request.", *options, 9000, convo["title"])
+                return self.reply(200, dict(ok=True, name=name, cwd=cwd))
+            row = by_pid(data.get("pid"))
+            if self.path in ("/api/compact", "/api/switch"):
+                if not row:
+                    return self.reply(404, "That session has ended")
+                if self.path == "/api/compact":
+                    row["used"] = int(row["used"] * .12)
+                    _talk[row["pid"]]["messages"].append(dict(role="note", kind="compact", text="Context compacted", at=time.time()))
+                else:
+                    row.update({k: data[k] for k in ("model", "effort") if k in data})
+                return self.reply(200, dict(ok=True, name=row["tmux"]))
+            if self.path in ("/api/agents/save", "/api/agents/delete", "/api/agents/refresh"):
+                if self.path.endswith("refresh"):
+                    return self.reply(200, catalog())
+                gone = data.get("editing") or data.get("id")
+                if self.path.endswith("delete"):
+                    if any(x["provider"] == gone for x in _sessions):
+                        return self.reply(409, "%s is running. Stop its sessions first: without it here, Idlebeat couldn't show them" % agent(gone)["name"])
+                    _custom[:] = [c for c in _custom if c.id != gone]
+                    return self.reply(200, dict(ok=True))
+                try:
+                    spec = data.get("agent") or {}
+                    new = custom.Custom(custom.clean(dict(spec, id=gone) if gone else spec, [a["id"] for a in everyone() if a["id"] != gone]))
+                except ValueError as e:
+                    return self.reply(400, str(e))
+                _custom[:] = [c for c in _custom if c.id != new.id] + [new]
+                return self.reply(200, dict(ok=True, agent=dict(new.describe(), installed=True)))
             if self.path == "/api/stop":
-                before = len(_sessions)
-                _sessions[:] = [s for s in _sessions if not (s[6] and s[5] == data.get("name"))]
-                return self.reply(200 if len(_sessions) < before else 404, {"ok": True} if len(_sessions) < before else "Unknown managed session")
+                x = next((x for x in _sessions if x["managed"] and x["tmux"] == data.get("name")), None)
+                if not x:
+                    return self.reply(404, "Unknown managed session")
+                _sessions.remove(x)
+                into_the_past(x)
+                return self.reply(200, {"ok": True})
             if self.path == "/api/send" and isinstance(data.get("text"), str):
                 pid = data.get("pid")
                 _talk.setdefault(pid, dict(messages=[], subagents=[]))["messages"].append(dict(role="user", text=data["text"], at=time.time()))
-                reply_later(pid, data["text"])
+                reply_later(pid)
                 return self.reply(200, {"ok": True})
             if self.path == "/api/keys":
                 return self.reply(200, {"ok": True})
@@ -343,11 +591,11 @@ def narrate():
     while True:
         time.sleep(EVENT_EVERY)
         kind, pid, extra = SCRIPT[step % len(SCRIPT)]
-        row = next((x for x in _sessions if x[0] == pid), None)
+        row = by_pid(pid)
         if pid and not row:
             step += 1
             continue
-        where = dict(pid=pid, provider=row[1], cwd=f"{HOME}/{row[2]}", tmux=row[5]) if row else {}
+        where = dict(pid=pid, provider=row["provider"], cwd=row["cwd"], tmux=row["tmux"]) if row else {}
         events.emit(kind, **where, **extra)
         step += 1
 

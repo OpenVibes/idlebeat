@@ -17,24 +17,28 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.openvibes.idlebeat.ui.AgentsScreen
 import dev.openvibes.idlebeat.ui.BoardScreen
 import dev.openvibes.idlebeat.ui.C
 import dev.openvibes.idlebeat.ui.ChatScreen
@@ -73,20 +77,25 @@ class MainActivity : ComponentActivity() {
                         when (screen) {
                             is Screen.Servers -> ServersScreen(model, resumed)
                             is Screen.Board -> BoardScreen(model, screen.server, resumed)
-                            is Screen.Chat -> ChatScreen(model, screen.server, screen.pid, screen.tab, resumed)
-                            is Screen.Sub -> SubScreen(model, screen.server, screen.pid, screen.id, screen.title, resumed)
+                            is Screen.Chat -> ChatScreen(model, screen.server, screen.ref, screen.tab, resumed)
+                            is Screen.Sub -> SubScreen(model, screen.server, screen.ref, screen.id, screen.title, resumed)
+                            is Screen.Agents -> AgentsScreen(model, screen.server)
                             is Screen.Inbox -> InboxScreen(model, screen.server, resumed)
                             is Screen.Settings -> SettingsScreen(model)
                         }
                     }
                     Sheets(model)
-                    model.toast?.let { text ->
-                        Text(
-                            text, color = C.text, fontSize = 14.sp,
-                            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 90.dp, start = 24.dp, end = 24.dp)
-                                .clip(RoundedCornerShape(10.dp)).background(C.panel2)
-                                .border(1.dp, C.line2, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
-                        )
+                    model.toast?.let { toast ->
+                        Row(
+                            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 150.dp, start = 20.dp, end = 20.dp)
+                                .clip(RoundedCornerShape(10.dp)).background(C.text).padding(start = 16.dp, end = if (toast.action.isEmpty()) 16.dp else 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(toast.text, color = C.bg, fontSize = 14.sp, modifier = Modifier.weight(1f, fill = false).padding(vertical = 11.dp))
+                            if (toast.action.isNotEmpty()) TextButton(onClick = { model.toast = null; toast.run() }) {
+                                Text(toast.action, color = C.bg, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
                 }
@@ -125,8 +134,11 @@ class MainActivity : ComponentActivity() {
         if (model.store.server(server) == null) return
         val pid = intent.getIntExtra(EXTRA_PID, 0)
         when (intent.getStringExtra(EXTRA_OPEN)) {
-            "session" -> { model.home(); model.replace(Screen.Board(server)); if (pid != 0) model.open(Screen.Chat(server, pid)) }
-            "handoff" -> { model.home(); model.replace(Screen.Board(server)); model.open(Screen.Chat(server, pid)); model.sheet = Sheet.Handoff(server, pid) }
+            "session" -> { model.home(); model.replace(Screen.Board(server)); if (pid != 0) model.open(Screen.Chat(server, Ref(pid))) }
+            "handoff" -> {
+                model.home(); model.replace(Screen.Board(server)); model.open(Screen.Chat(server, Ref(pid)))
+                model.sheet = Sheet.CarryOn(server, Ref(pid), other = true)
+            }
             "inbox" -> { model.home(); model.replace(Screen.Board(server)); model.open(Screen.Inbox(server)) }
             "dashboard" -> { model.home(); model.replace(Screen.Board(server)) }
         }
@@ -135,7 +147,9 @@ class MainActivity : ComponentActivity() {
     /**
      * Debug builds only, for layout checks against a throwaway server (the demo: 10.0.2.2:8841, key demo):
      *   adb shell am start -n dev.openvibes.idlebeat/.MainActivity --es test_server http://10.0.2.2:8841 --es test_key demo
-     *       --es test_open board|servers|chat:<pid>|terminal:<pid>|subs:<pid>|sub:<pid>:<id>|inbox|settings|new|handoff:<pid>|add
+     *       --es test_open <where>
+     * where: board, past, past:<key>, servers, agents, agent-form, chat:<pid>, terminal:<pid>, subs:<pid>, sub:<pid>:<id>, inbox, settings,
+     *        new, carry-on:<pid>, switch:<pid>, compact:<pid>, add
      */
     private fun testHooks(intent: Intent) {
         val url = intent.getStringExtra("test_server")?.let { serverUrl(it, true) }
@@ -156,14 +170,22 @@ class MainActivity : ComponentActivity() {
         model.stack += Screen.Board(server)
         when (parts[0]) {
             "servers" -> { model.stack.clear(); model.stack += Screen.Servers }
-            "chat" -> model.open(Screen.Chat(server, pid))
-            "terminal" -> model.open(Screen.Chat(server, pid, 1))
-            "subs" -> model.open(Screen.Chat(server, pid, 2))
-            "sub" -> model.open(Screen.Sub(server, pid, parts.getOrNull(2).orEmpty(), "Subagent"))
+            "past" -> {
+                model.views[server] = 1
+                if (parts.size > 1) model.open(Screen.Chat(server, Ref(key = open.substringAfter(':'))))
+            }
+            "chat" -> model.open(Screen.Chat(server, Ref(pid)))
+            "terminal" -> model.open(Screen.Chat(server, Ref(pid), 1))
+            "subs" -> model.open(Screen.Chat(server, Ref(pid), 2))
+            "sub" -> model.open(Screen.Sub(server, Ref(pid), parts.getOrNull(2).orEmpty(), "Subagent"))
+            "agents" -> model.open(Screen.Agents(server))
+            "agent-form" -> { model.open(Screen.Agents(server)); model.sheet = Sheet.EditAgent(server, Spec()) }
             "inbox" -> model.open(Screen.Inbox(server))
             "settings" -> model.open(Screen.Settings)
             "new" -> model.sheet = Sheet.NewSession(server)
-            "handoff" -> { model.open(Screen.Chat(server, pid)); model.sheet = Sheet.Handoff(server, pid) }
+            "carry-on" -> { model.open(Screen.Chat(server, Ref(pid))); model.sheet = Sheet.CarryOn(server, Ref(pid)) }
+            "switch" -> { model.open(Screen.Chat(server, Ref(pid))); model.sheet = Sheet.SwitchModel(server, pid) }
+            "compact" -> { model.open(Screen.Chat(server, Ref(pid))); model.sheet = Sheet.Compact(server, Ref(pid)) }
             "add" -> model.sheet = Sheet.AddServer()
         }
     }

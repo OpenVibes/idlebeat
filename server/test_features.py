@@ -9,8 +9,11 @@ from unittest.mock import patch
 
 import conversation
 import events
-import manager
+import inbox
+import sessions
+import state
 import test_manager
+import transcript
 
 
 def jsonl(path, records):
@@ -23,7 +26,7 @@ class FakeHome(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
-        p = patch.object(conversation, "home", return_value=self.home)
+        p = patch.object(transcript, "home", return_value=self.home)
         p.start()
         self.addCleanup(p.stop)
         self.row = dict(pid=4242, provider="claude", cwd=str(self.home / "Desktop/app"), age=600)
@@ -58,8 +61,8 @@ class ClaudeTest(FakeHome):
 
     def test_reads_prompts_replies_tools_subagents_and_limit(self):
         self.write_session()
-        c = conversation.read(self.row)
-        self.assertEqual((c["session"], c["status"], c["title"]), ("11111111-aaaa", "busy", "fix-login"))
+        c = conversation.of(self.row)
+        self.assertEqual((c["session"], c["status"], c["title"]), ("11111111-aaaa", "busy", "Fix the login bug"))
         roles = [(m["role"], m["text"]) for m in c["messages"]]
         self.assertEqual(roles[0], ("user", "Fix the login bug"))
         self.assertIn(("agent", "Looking at auth.py."), roles)
@@ -68,13 +71,13 @@ class ClaudeTest(FakeHome):
         self.assertNotIn("subagent chatter", json.dumps(roles))
         self.assertEqual(c["limit"], "You've hit your limit · resets 4pm")
         self.assertEqual([(s["id"], s["status"], s["description"]) for s in c["subagents"]], [("abc123", "running", "Write tests")])
-        sub = conversation.read(self.row, "abc123")
+        sub = conversation.of(self.row, "abc123")
         self.assertEqual([m["text"] for m in sub["messages"]], ["Add tests", "Tests added."])
         with self.assertRaises(KeyError):
-            conversation.read(self.row, "../../etc")
+            conversation.of(self.row, "../../etc")
         g = conversation.glance(self.row)
         self.assertEqual((g["prompt"], g["subagents"]), ("also check signup", 1))
-        md = conversation.markdown(self.row, c)
+        md = conversation.markdown(c)
         self.assertIn("## User", md)
         self.assertIn("Fix the login bug", md)
 
@@ -88,16 +91,16 @@ class ClaudeTest(FakeHome):
     def test_fork_shows_its_source_until_it_writes(self):
         self.write_session()
         (self.home / ".claude/sessions/4242.json").write_text(json.dumps(dict(pid=4242, sessionId="22222222-bbbb")))
-        empty = conversation.read(self.row)
+        empty = conversation.of(self.row)
         self.assertEqual(empty["messages"], [])
-        forked = conversation.read(self.row, fork_of="11111111-aaaa")
+        forked = conversation.of(self.row, fork_of="11111111-aaaa")
         self.assertEqual(forked["messages"][-1]["role"], "note")
         self.assertIn("Forked", forked["messages"][-1]["text"])
 
     def test_handoff_notes_are_git_ignored(self):
         self.write_session()
         Path(self.row["cwd"]).mkdir(parents=True)
-        file = conversation.handoff_file(self.row, conversation.read(self.row))
+        file = conversation.handoff_file(self.row["cwd"], conversation.of(self.row))
         self.assertEqual(file.parent.name, ".idlebeat")
         self.assertIn("*", (file.parent / ".gitignore").read_text())
         prompt = conversation.handoff_prompt("Claude Code", ".idlebeat/" + file.name, "limit hit", "tests fail")
@@ -117,8 +120,8 @@ class CodexTest(FakeHome):
             dict(type="response_item", payload=dict(type="function_call", name="shell", arguments=json.dumps(dict(command=["cargo", "init"])))),
             dict(type="response_item", payload=dict(type="message", role="assistant", content=[dict(type="output_text", text="Started.")])),
             dict(type="event_msg", payload=dict(type="error", message="You've hit your usage limit. Try again at 4:10 PM."))])
-        with patch.object(conversation, "open_files", return_value=[str(f)]):
-            c = conversation.read(row)
+        with patch.object(transcript, "open_files", return_value=[str(f)]):
+            c = conversation.of(row)
             self.assertEqual(conversation.glance(row)["prompt"], "Port it to Rust")
         self.assertEqual(c["session"], "xyz")
         self.assertEqual([m["role"] for m in c["messages"]], ["user", "tool", "agent", "note"])
@@ -130,9 +133,9 @@ class CodexTest(FakeHome):
 class FeatureServerTest(test_manager.ServerTest):
     def test_conversation_needs_an_operator_and_send_needs_tmux(self):
         row = dict(pid=7, provider="claude", cwd="/w", tmux="", managed=False, where="Terminal")
-        with patch.object(manager, "find", return_value=row), patch.object(manager, "tmux") as run:
+        with patch.object(sessions, "find", return_value=row), patch.object(sessions, "tmux") as run, patch.object(sessions.subprocess, "run"), patch.object(sessions, "fork_of", return_value=""):
             self.assertEqual(self.request("/api/conversation?pid=7", "viewer")[0], 403)
-            with patch.object(manager.conversation, "read", return_value={"messages": []}):
+            with patch.object(conversation, "of", return_value={"messages": []}):
                 self.assertEqual(self.request("/api/conversation?pid=7", "operator")[0], 200)
             self.assertEqual(self.request("/api/send", "operator", {"pid": 7, "text": "hi"})[0], 409)
             self.assertEqual(self.request("/api/screen?pid=7", "operator")[0], 409)
@@ -142,12 +145,12 @@ class FeatureServerTest(test_manager.ServerTest):
             self.assertEqual(self.request("/api/keys", "operator", {"pid": 7, "key": "esc"})[0], 200)
             targets = {c.args[c.args.index("-t") + 1] for c in run.call_args_list if "-t" in c.args}
             self.assertEqual(targets, {"=claude-aaaaaa:"})
-        with patch.object(manager, "find", return_value=None):
+        with patch.object(sessions, "find", return_value=None):
             self.assertEqual(self.request("/api/send", "operator", {"pid": 8, "text": "hi"})[0], 404)
 
     def test_mcp_and_inbox(self):
-        with manager.database() as db:
-            db.execute("INSERT INTO accounts VALUES ('agents','agent',?)", (manager.digest("agent"),))
+        with state.database() as db:
+            db.execute("INSERT INTO accounts VALUES ('agents','agent',?)", (state.digest("agent"),))
         status, body = self.request("/mcp", "agent", {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
         self.assertEqual((status, json.loads(body)["result"]["serverInfo"]["name"]), (200, "idlebeat"))
         self.assertEqual(self.request("/mcp", "agent", {"jsonrpc": "2.0", "method": "notifications/initialized"})[0], 202)
@@ -170,21 +173,21 @@ class FeatureServerTest(test_manager.ServerTest):
             (home / ".ssh/id").write_text("secret")
             (home / "Storage").mkdir()
             (home / "Storage/x.txt").write_text("x")
-            with patch.object(manager.Path, "home", return_value=home):
-                self.assertEqual(manager.sendable(str(home / "Desktop/report.txt")), home / "Desktop/report.txt")
+            with patch.object(inbox.Path, "home", return_value=home):
+                self.assertEqual(inbox.sendable(str(home / "Desktop/report.txt")), home / "Desktop/report.txt")
                 for bad in (str(home / ".ssh/id"), str(home / ".ssh/missing"), "/etc/hosts", "Desktop/report.txt",
                             str(home / "Desktop/../.ssh/id")):
                     with self.assertRaises(ValueError, msg=bad):
-                        manager.sendable(bad)
+                        inbox.sendable(bad)
                 (home / ".local/share/agent-jail").mkdir(parents=True)   # with agent-jail: only what agents can see
                 with self.assertRaises(ValueError):
-                    manager.sendable(str(home / "Storage/x.txt"))
+                    inbox.sendable(str(home / "Storage/x.txt"))
                 os.symlink(home / ".ssh/id", home / "Desktop/link")
                 with self.assertRaises(ValueError):
-                    manager.sendable(str(home / "Desktop/link"))
-                ident, name, size = manager.store(home / "Desktop/report.txt", "the report", "agents")
+                    inbox.sendable(str(home / "Desktop/link"))
+                ident, name, size = inbox.store(home / "Desktop/report.txt", "the report", "agents")
                 self.assertEqual((name, size), ("report.txt", 5))
-        url = manager.link("file", ident, name)
+        url = state.link("file", ident, name)
         status, body = self.request(url)
         self.assertEqual((status, body), (200, b"hello"))
         expired = url.split("/")
@@ -266,8 +269,8 @@ class EventsTest(test_manager.ServerTest):
         self.assertEqual(self.request("/api/events", "")[0], 401)
 
     def test_mcp_note_is_an_event(self):
-        with manager.database() as db:
-            db.execute("INSERT INTO accounts VALUES ('agents','agent',?)", (manager.digest("agent"),))
+        with state.database() as db:
+            db.execute("INSERT INTO accounts VALUES ('agents','agent',?)", (state.digest("agent"),))
         call = {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "send_note", "arguments": {"text": "Build finished"}}}
         self.request("/mcp", "agent", call)
         feed = events.since(0, events.BOOT)

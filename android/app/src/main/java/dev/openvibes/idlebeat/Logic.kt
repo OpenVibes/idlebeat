@@ -6,16 +6,117 @@ import kotlin.math.roundToLong
 
 /** Plain logic with no Android types, so unit tests cover it. */
 
-data class Agent(val name: String, val short: String, val blurb: String)
-
-val AGENTS = linkedMapOf(
-    "claude" to Agent("Claude Code", "Claude", "Anthropic"),
-    "codex" to Agent("Codex", "Codex", "OpenAI"),
-    "gemini" to Agent("Gemini CLI", "Gemini", "Google"),
-    "agy" to Agent("Antigravity", "agy", "Google, agy"),
+/** The CLIs Idlebeat knows, for when a server hasn't described its own (notifications, older servers). */
+val AGENTS = listOf(
+    Agent("claude", "Claude Code", "Claude", "Anthropic", "#f08a5d"),
+    Agent("codex", "Codex", "Codex", "OpenAI", "#5fd4c4"),
+    Agent("gemini", "Gemini CLI", "Gemini", "Google", "#7aa8ff"),
+    Agent("agy", "Antigravity", "agy", "Google", "#b99cff"),
+    Agent("opencode", "OpenCode", "OpenCode", "Any provider", "#f28fb8"),
 )
+val BEFORE_0_6 = setOf("claude", "codex", "gemini", "agy")
+val FORKED_BEFORE_0_6 = setOf("claude", "codex")
 
-fun agentName(provider: String) = AGENTS[provider]?.name ?: provider
+fun knownAgent(id: String) = AGENTS.firstOrNull { it.id == id } ?: Agent(id, id.replaceFirstChar { it.uppercase() }, installed = false)
+/** "#f08a5d" → its number, or null. */
+fun rgb(color: String): Long? = color.removePrefix("#").takeIf { it.length == 6 }?.toLongOrNull(16)
+
+fun agentName(id: String) = knownAgent(id).name
+
+// ------------------------------------------------------------------ models and effort levels
+
+/** A model and an effort level to use: null = leave as it is, "" = the agent's own default. */
+data class Choice(val model: String? = null, val effort: String? = null)
+
+/** What a session uses now, so that "leave it as it is" can be a choice. */
+data class Now(val model: String, val name: String, val effort: String)
+
+/** The model a choice comes down to, when the server told us about it. */
+fun chosenModel(offer: Offer, model: String?, now: Now?): ModelInfo? {
+    val id = (if (model == null) now?.model.orEmpty() else model.ifEmpty { offer.model })
+    return offer.models.firstOrNull { it.id == id }
+}
+
+/** The effort levels to offer. A model typed by hand, or a default nobody knows, gets the levels every model of the agent has. */
+fun effortsFor(offer: Offer, model: String?, now: Now?): List<String> = chosenModel(offer, model, now)?.efforts ?: offer.efforts
+
+/** The effort level the agent itself would use with this model, "" if unknown. */
+fun usualEffort(offer: Offer, model: String?, now: Now?): String {
+    val info = chosenModel(offer, model, now) ?: return ""
+    return (if (info.id == offer.model) offer.effort else "").ifEmpty { info.defaultEffort }
+}
+
+/** What to send: only what should change. An effort the model doesn't have goes back to the default. */
+fun settled(offer: Offer, model: String?, effort: String?, now: Now?): Choice {
+    val offered = effortsFor(offer, model, now)
+    return Choice(
+        model = model,
+        effort = when {
+            offered.isEmpty() -> if (now != null && model == null) null else ""
+            effort == null -> if (now != null) null else ""
+            effort.isNotEmpty() && effort !in offered -> ""
+            else -> effort
+        },
+    )
+}
+
+/** Models under the provider they come from ("opencode/big-pickle"); "" for the ones without. */
+fun modelGroups(models: List<ModelInfo>, query: String): List<Pair<String, List<ModelInfo>>> {
+    val q = query.trim().lowercase()
+    return models.filter { q.isEmpty() || "${it.name} ${it.id} ${it.note}".lowercase().contains(q) }
+        .groupBy { if ('/' in it.id) it.id.substringBefore('/') else "" }.toList()
+}
+
+fun modelWords(name: String, effort: String) = listOf(name, effort).filter { it.isNotEmpty() }.joinToString(" · ")
+
+// ------------------------------------------------------------------ one session, running or earlier
+
+/** Everything the app knows about a session, whichever kind it is. */
+data class Subject(
+    val ref: Ref,
+    val provider: String,
+    val cwd: String,
+    val title: String,
+    val model: String,
+    val modelName: String,
+    val effort: String,
+    val context: Usage,
+    val session: Session?,   // while it runs
+    val past: Past?,         // from the history
+    val known: Boolean,      // the CLI's own conversation was found
+    val limit: Boolean,      // it ran out of usage
+) {
+    val now get() = if (model.isEmpty() && effort.isEmpty()) null else Now(model, modelName, effort)
+    val why get() = past?.why.orEmpty()
+}
+
+fun subjectOf(ref: Ref, session: Session?, past: Past?, convo: Conversation?): Subject? {
+    val limit = convo?.limit?.isNotEmpty() == true
+    if (session != null) return Subject(ref, session.provider, session.cwd, session.title.ifEmpty { convo?.title.orEmpty() },
+        session.model, session.modelName, session.effort, session.context, session, null,
+        session.session.isNotEmpty() || convo?.session?.isNotEmpty() == true, limit)
+    val c = convo?.takeIf { it.provider.isNotEmpty() }
+    if (c == null && past == null) return null
+    return Subject(ref, past?.provider ?: c!!.provider, past?.cwd ?: c!!.cwd, past?.title?.ifEmpty { past.prompt } ?: c!!.title,
+        c?.model ?: past!!.model, c?.modelName ?: past!!.modelName, c?.effort ?: past!!.effort, c?.context ?: past!!.context,
+        null, past, true, limit)
+}
+
+/** A running session that has just ended, as the history will show it. */
+fun pastOf(c: Conversation, agent: Agent, now: Double) = Past(c.key, c.provider, c.session, c.cwd, c.title, "", now, false,
+    c.model, c.modelName, c.effort, c.context, 0, agent.resume, agent.fork, "")
+
+/** How a session can carry on: reopened, as a copy, or read by a new session. */
+enum class Way { RESUME, FORK, HANDOFF }
+
+fun waysTo(agent: Agent, s: Subject): List<Way> = buildList {
+    val same = agent.id == s.provider
+    if (same && s.session == null && (s.past?.resume ?: agent.resume)) add(Way.RESUME)
+    if (same && agent.fork && s.known && s.why.isEmpty()) add(Way.FORK)
+    add(Way.HANDOFF)
+}
+
+// ------------------------------------------------------------------ server addresses
 
 const val DEFAULT_PORT = 8840
 
@@ -87,6 +188,34 @@ fun bytes(n: Long): String {
     return "$n B"
 }
 
+/** 1500 → "1.5k", 258400 → "258k", 1000000 → "1M". */
+fun tokens(n: Long): String {
+    if (n < 1000) return n.toString()
+    val k = n < 1_000_000
+    val v = n / (if (k) 1e3 else 1e6)
+    return (if (v < 10) "%.1f".format(java.util.Locale.ROOT, v).removeSuffix(".0") else v.roundToLong().toString()) + if (k) "k" else "M"
+}
+
+fun contextWords(u: Usage) = when {
+    u.used <= 0 -> ""
+    u.window > 0 -> "${tokens(u.used)} of ${tokens(u.window)} tokens"
+    else -> "${tokens(u.used)} tokens"
+}
+
+/** The heading an earlier session sits under: Today, Yesterday, a weekday, then months. */
+fun dayOf(epochSeconds: Double, today: java.time.LocalDate, zone: java.time.ZoneId): String {
+    val day = java.time.Instant.ofEpochSecond(epochSeconds.toLong()).atZone(zone).toLocalDate()
+    val days = java.time.temporal.ChronoUnit.DAYS.between(day, today)
+    return when {
+        days <= 0 -> "Today"
+        days == 1L -> "Yesterday"
+        days < 7 -> day.format(java.time.format.DateTimeFormatter.ofPattern("EEEE"))
+        else -> day.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy"))
+    }
+}
+
+fun plural(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}"
+
 fun ago(epochSeconds: Double, nowSeconds: Double): String {
     if (epochSeconds <= 0) return ""
     val d = (nowSeconds - epochSeconds).toLong()
@@ -130,10 +259,10 @@ fun groupByFolder(sessions: List<Session>): List<Group> =
         .map { (folder, list) -> Group(folder, list.sortedBy { it.age }) }
         .sortedBy { g -> g.sessions.minOf { it.age } }
 
-fun matches(s: Session, query: String, home: String): Boolean {
+fun matches(s: Session, query: String, home: String, agent: String = agentName(s.provider)): Boolean {
     val q = query.trim().lowercase()
     if (q.isEmpty()) return true
-    return listOf(tilde(s.cwd, home), s.pid.toString(), s.tmux, s.where, agentName(s.provider), s.prompt)
+    return listOf(tilde(s.cwd, home), s.pid.toString(), s.tmux, s.where, agent, s.prompt, s.title, s.modelName)
         .any { it.lowercase().contains(q) }
 }
 
@@ -283,7 +412,7 @@ fun alertFor(e: Event, server: String, home: String = ""): Alert? {
     return when (e.kind) {
         "finished" -> Alert("$who finished in $where", text.ifEmpty { "Waiting for your next message on $server." }, CH_FINISHED, e.tmux.isNotEmpty())
         "waiting" -> Alert("$who needs you in $where", text.ifEmpty { "It's waiting for an answer on $server." }, CH_WAITING, e.tmux.isNotEmpty())
-        "limit" -> Alert("$who hit its usage limit", "$where: ${text.ifEmpty { "Continue it in another CLI from Idlebeat." }}", CH_LIMIT, false)
+        "limit" -> Alert("$who hit its usage limit", "$where: ${text.ifEmpty { "Continue it in another agent from Idlebeat." }}", CH_LIMIT, false)
         "file" -> Alert("File from your agents: ${e.name}", text.ifEmpty { "Saved in the Idlebeat inbox on $server." }, CH_FILES, false)
         "note" -> Alert("Note from your agents", text, CH_FILES, false)
         "started" -> Alert("$who started in $where", tilde(e.cwd, home), CH_SESSIONS, false)

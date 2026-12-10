@@ -1,18 +1,12 @@
 """Live OS process inventory. Only metadata leaves the scanner: never prompts or other arguments."""
 import os
-import re
-import socket
 import subprocess
-import sys
 import time
 from pathlib import Path
 
-TOOLS = ("claude", "codex", "gemini", "agy")
-ACTIVE_CPU = 5.0  # percent, summed over the agent and its child processes
+import agents
 
-# Flags that mean a one-shot, non-interactive run (only the flag is looked at, never its value).
-HEADLESS = {"claude": {"-p", "--print"}, "gemini": {"-p", "--prompt"}, "agy": {"-p", "--print"},
-            "codex": {"exec", "e"}}
+ACTIVE_CPU = 5.0  # percent, summed over the agent and its child processes
 
 # Process names (Linux comm) of where a session lives, checked from the agent upwards.
 LINUX_HOSTS = {"sshd": "SSH", "sshd-session": "SSH", "gnome-terminal-": "Terminal", "kgx": "Console",
@@ -23,46 +17,19 @@ LINUX_HOSTS = {"sshd": "SSH", "sshd-session": "SSH", "gnome-terminal-": "Termina
 
 
 def provider(executable, argv):
-    name = Path(executable).name.lower()
-    if ".app/Contents/MacOS/" in executable:
-        # The Claude desktop app runs Claude Code from its own claude.app bundle: that is a real session.
-        if not (name == "claude" and "/claude.app/Contents/MacOS/" in executable):
-            return None
-    if name == "codex" and len(argv) > 1 and argv[1] in ("app-server", "mcp-server", "login", "completion"):
-        return None
-    if name == "agy" and any(a == "--hub" or a.startswith("--hub-") for a in argv[1:]):
-        return None  # the IDE's background hub, not a session
-    if name in TOOLS:
-        return name
-    if "/claude/versions/" in executable and re.fullmatch(r"[\d.]+", name):
-        return "claude"
-    if name in ("node", "bun", "nodejs") and argv and argv[0] in TOOLS:
-        return argv[0]
-    if name in ("node", "bun", "nodejs") and len(argv) > 1:
-        script = argv[1]
-        if Path(script).name in TOOLS:
-            return Path(script).name
-        for marker, tool in [("@google/gemini-cli/", "gemini"), ("@openai/codex/", "codex"),
-                             ("@anthropic-ai/claude-code/", "claude")]:
-            if marker in script:
-                return tool
-    return None
+    """The id of the agent a process is a session of, or None."""
+    agent = agents.owner(executable, argv)
+    return agent.id if agent else None
 
 
 def mode(tool, argv):
-    """'headless' for one-shot runs (claude -p, codex exec), 'ide' for editor integrations, else 'interactive'."""
+    """'headless' for one-shot runs (claude -p, codex exec), 'ide' for editor integrations, else 'interactive'.
+    Only the flags are looked at, never their values."""
     args = argv[1:]
-    if args and Path(args[0]).name in TOOLS or (args and args[0].endswith(".js")):
+    if args and (Path(args[0]).name == tool or args[0].endswith(".js")):
         args = args[1:]  # node <script> ...
-    flags = set(args)
-    if tool == "codex":
-        if args and args[0] in HEADLESS["codex"]:
-            return "headless"
-    elif flags & HEADLESS.get(tool, set()):
-        return "headless"
-    if "--input-format" in flags or "--ide" in flags or any(a.startswith("--input-format=") for a in args):
-        return "ide"
-    return "interactive"
+    agent = agents.get(tool)
+    return agent.mode(args) if agent else "interactive"
 
 
 def process(pid, parent, tool, cwd, terminal, age, sandboxed=False, where="", how="interactive", cpu=0.0, rss=0):
@@ -84,6 +51,17 @@ def subtree(children, pid):
         out.append(p)
         todo.extend(children.get(p, ()))
     return out
+
+
+def ours(procs, pid):
+    """Is this a process Idlebeat runs for itself (asking a CLI for its models, writing a brief), not a session?
+    Sessions it starts aren't below it: they belong to tmux, or to Terminal on a Mac."""
+    seen = 0
+    while pid in procs and pid > 1 and seen < 40:
+        if pid == os.getpid():
+            return True
+        pid, seen = procs[pid][0], seen + 1
+    return False
 
 
 _samples = {}  # pid -> (starttime, cpu ticks, wall clock): CPU use between two dashboard refreshes
@@ -128,6 +106,8 @@ def linux(root=Path("/proc")):
                                sandboxed=bool(own) and namespace(entry / "ns/mnt") not in (None, own)))
         except (OSError, ValueError, IndexError):
             continue
+
+    agents = [a for a in agents if not ours(procs, a["pid"])]
 
     def cpu_ticks(pids):
         return sum(procs[p][2] for p in pids if p in procs)
@@ -235,7 +215,7 @@ def mac():
         if not args:
             args = [exe]
         tool = provider(exe, args)
-        if not tool:
+        if not tool or ours(procs, pid):
             continue
         age = 0
         try:
@@ -269,26 +249,3 @@ def inventory(rows):
     wrappers = {(r["parent"], r["provider"]) for r in rows}
     return sorted((r for r in rows if (r["pid"], r["provider"]) not in wrappers),
                   key=lambda r: r["age"])
-
-
-def installed():
-    return [t for t in TOOLS if any(os.access(os.path.join(d, t), os.X_OK)
-                                    for d in os.environ.get("PATH", "").split(os.pathsep) if d)]
-
-
-if __name__ == "__main__":
-    import json
-    home = str(Path.home())
-    rows = inventory(mac() if sys.platform == "darwin" else linux())
-    try:
-        import conversation   # the newest prompt and running subagents of each session (bundled with the Mac app)
-        for row in rows:
-            row.update(conversation.glance(row))
-            if row.get("provider") == "claude":   # Claude Code's own busy / idle / waiting
-                status = (conversation.claude_state(row) or {}).get("status")
-                if status:
-                    row["status"] = status
-    except ImportError:
-        pass
-    print(json.dumps(dict(host=socket.gethostname().split(".")[0], account="", role="local", home=home,
-                          os="macos" if sys.platform == "darwin" else "linux", sessions=rows)))

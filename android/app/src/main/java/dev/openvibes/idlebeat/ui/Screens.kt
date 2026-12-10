@@ -253,8 +253,8 @@ fun ServersScreen(model: AppModel, resumed: Boolean) {
 @Composable
 private fun Welcome(model: AppModel) {
     Column(Modifier.padding(20.dp)) {
-        Text("Every Claude Code, Codex, Gemini CLI and agy session on your machines: working or idle, what you asked it, " +
-            "and a chat to keep it going. Notifications when one finishes or needs you.", color = C.muted, fontSize = 15.sp)
+        Text("Every coding agent on your machines: Claude Code, Codex, Gemini, Antigravity, OpenCode or your own. See what is running and how full its " +
+            "context is, talk to it, pick up where an older session left off, and hear when one finishes or needs you.", color = C.muted, fontSize = 15.sp)
         Spacer(Modifier.heightIn(16.dp))
         Panel(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -301,7 +301,7 @@ fun SettingsScreen(model: AppModel) {
                 Toggle("Agent finished", "A session finished its turn and waits for you. Reply right from the notification.",
                     store.notify(CH_FINISHED)) { store.setNotify(CH_FINISHED, it); tick++ }
                 Toggle("Agent needs you", "Claude Code asks for permission or an answer.", store.notify(CH_WAITING)) { store.setNotify(CH_WAITING, it); tick++ }
-                Toggle("Usage limits", "A session stopped at its limit, with a shortcut to continue it in another CLI.",
+                Toggle("Usage limits", "A session stopped at its limit, with a shortcut to continue it in another agent.",
                     store.notify(CH_LIMIT)) { store.setNotify(CH_LIMIT, it); tick++ }
                 Toggle("Files and notes", "Something your agents sent you.", store.notify(CH_FILES)) { store.setNotify(CH_FILES, it); tick++ }
                 Toggle("Sessions started and ended", "Every agent that starts or exits. Quiet notifications.",
