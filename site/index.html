@@ -19,6 +19,7 @@
 <header class="nav">
   <a class="logo" href="#top"><img src="assets/icon.svg" alt="" width="26" height="26"><span>Idlebeat</span></a>
   <nav aria-label="Sections">
+    <a href="#film">Film</a>
     <a href="#features">Features</a>
     <a href="#screens">Screens</a>
     <a href="#how">How it works</a>
@@ -73,6 +74,34 @@
       <span aria-hidden="true"><i class="d claude"></i>Claude Code</span><span aria-hidden="true"><i class="d codex"></i>Codex CLI</span><span aria-hidden="true"><i class="d gemini"></i>Gemini CLI</span><span aria-hidden="true"><i class="d agy"></i>Antigravity</span><span aria-hidden="true"><i class="d opencode"></i>OpenCode</span>
       <span aria-hidden="true">macOS</span><span aria-hidden="true">Linux</span><span aria-hidden="true">Android</span><span aria-hidden="true">Any browser</span><span aria-hidden="true">Tailscale</span><span aria-hidden="true">tmux</span><span aria-hidden="true">VS Code</span><span aria-hidden="true">Terminal</span><span aria-hidden="true">SSH</span>
     </div>
+  </section>
+
+  <!-- film -->
+  <section class="section film-section" id="film" aria-label="Idlebeat launch film">
+    <p class="kicker reveal">Launch film</p>
+    <h2 class="reveal">One minute across every machine.</h2>
+    <figure class="window film-window reveal" id="film-window">
+      <div class="win-bar film-bar">
+        <i></i><i></i><i></i>
+        <span>idlebeat · launch-film.mp4</span>
+        <span class="film-live"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>01:02</span>
+      </div>
+      <div class="film-stage" id="film-stage">
+        <video id="film-video" controls preload="none" playsinline poster="assets/film-poster.jpg" width="1920" height="1080" aria-label="Idlebeat launch film: sixty-two second music-only product demo">
+          <source src="https://github.com/OpenVibes/idlebeat/releases/latest/download/Idlebeat_demo.mp4" type="video/mp4">
+          <a href="https://github.com/OpenVibes/idlebeat/releases/latest/download/Idlebeat_demo.mp4">Watch the Idlebeat launch film (MP4)</a>
+        </video>
+        <button class="film-play" id="film-play" type="button" aria-label="Play Idlebeat launch film">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M7.5 5.2v13.6a1 1 0 0 0 1.52.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8A1 1 0 0 0 7.5 5.2Z"/></svg>
+          <span>Play film</span>
+        </button>
+      </div>
+      <figcaption class="film-foot">
+        <span>62 seconds, music only · Captured from the built-in demo server.</span>
+        <a href="https://github.com/OpenVibes/idlebeat/releases/latest/download/Idlebeat_demo.mp4">Open MP4 ↗</a>
+      </figcaption>
+      <p class="film-err" id="film-err" hidden>Couldn’t load inline — <a href="https://github.com/OpenVibes/idlebeat/releases/latest/download/Idlebeat_demo.mp4">open Idlebeat_demo.mp4 directly</a>.</p>
+    </figure>
   </section>
 
   <!-- stats -->

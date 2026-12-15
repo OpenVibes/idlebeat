@@ -12,6 +12,9 @@
   <a href="https://github.com/OpenVibes/idlebeat/releases/latest">Download</a> ·
   <a href="#install-a-server">Install a server</a>
 </p>
+<p align="center">
+  <a href="https://github.com/OpenVibes/idlebeat/releases/latest/download/Idlebeat_demo.mp4">Watch the 62-second launch film (MP4)</a>
+</p>
 
 ![The dashboard: eight agents grouped by project folder, each with its model and how full its context is](site/assets/shots/dashboard.png)
 

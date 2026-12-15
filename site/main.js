@@ -192,3 +192,19 @@ for (const b of $$('.copy')) {
     setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('done'); }, 1400);
   });
 }
+
+/* ---------- launch film ---------- */
+(function film() {
+  const stage = $('#film-stage'), video = $('#film-video'), play = $('#film-play'), err = $('#film-err');
+  if (!stage || !video || !play) return;
+  const fail = () => { stage.classList.remove('playing'); if (err) err.hidden = false; };
+  play.addEventListener('click', () => {
+    if (err) err.hidden = true;
+    const p = video.play();
+    if (p && p.catch) p.catch(fail);
+  });
+  video.addEventListener('play', () => stage.classList.add('playing'));
+  video.addEventListener('ended', () => stage.classList.remove('playing'));
+  video.addEventListener('error', fail);
+  video.querySelector('source')?.addEventListener('error', fail);
+})();
