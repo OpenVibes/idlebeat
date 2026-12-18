@@ -8,7 +8,7 @@
   Self-hosted. Over Tailscale. No cloud, no account.
 </p>
 <p align="center">
-  <a href="https://openvibes.github.io/idlebeat/">Website</a> ·
+  <a href="https://idlebeat.servewell.site/">Website</a> ·
   <a href="https://github.com/OpenVibes/idlebeat/releases/latest">Download</a> ·
   <a href="#install-a-server">Install a server</a>
 </p>

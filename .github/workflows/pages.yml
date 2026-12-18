@@ -1,6 +1,6 @@
 name: Deploy site
 
-# Publishes site/ to GitHub Pages (https://openvibes.github.io/idlebeat/).
+# Publishes site/ to GitHub Pages (https://idlebeat.servewell.site/).
 on:
   push:
     branches: [main]
