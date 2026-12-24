@@ -12,7 +12,11 @@ Nodes are named by what is known about them, so that whoever writes a link can u
 
 What is linked is written down, so a tree still shows who finished and who went down after their processes are gone.
 Other computers send what runs on them (see share.py); nobody has to be reachable from here.
+
+Agents can also keep their own part of the tree (see team.py): what one says about itself or its team is a record's `said`.
+Where the agent is seen running, what is seen counts. Where it isn't, its word does, for as long as it said it would.
 """
+import hashlib
 import json
 import os
 import re
@@ -37,8 +41,11 @@ STARTUP = 90           # a job that never showed up by then never started
 KEEP = 36 * 3600       # finished trees are forgotten after this
 SUBS_FOR = 30 * 60     # finished subagents stay this long
 MAX_NODES = 400
+WORD = 30              # minutes an agent's own word counts, unless it asks for more
+LOST = 3600            # working by its own word, and silent for at least this long after that: it went down
+RESTED = 12 * 3600     # idle or waiting by its own word: ended after this
 OVER = ("done", "failed", "down", "ended")
-RECORD = ("id", "aliases", "boss", "name", "role", "task", "note", "last", "created", "ended", "result", "job", "pinned")
+RECORD = ("id", "aliases", "boss", "name", "role", "task", "note", "last", "created", "ended", "result", "job", "pinned", "said")
 REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.:@/+-]{2,200}$")
 
 _lock = threading.RLock()
@@ -46,7 +53,8 @@ _local = []            # this computer's nodes, from the last scan
 _scanned = 0.0
 _remote = {}           # device id -> dict(at, device, nodes, glasses, accounts)
 _busy = {}             # pid -> when it was last seen working (CLIs judged by CPU)
-_seen = {}             # record id -> when its node was last seen
+_seen = {}             # record id -> when its node was last seen (or when this process first looked for it)
+_met = {}              # record id -> when its node really was seen running
 _recalled = False
 
 
@@ -60,7 +68,7 @@ def here():
 
 def device():
     host = socket.gethostname().split(".")[0]
-    return dict(id=here(), name=state.setting("device_name") or host, os="mac" if sys.platform == "darwin" else "linux")
+    return dict(id=here(), name=state.setting("device_name") or host, os="mac" if sys.platform == "darwin" else "linux", host=host)
 
 
 def rename(name):
@@ -68,14 +76,14 @@ def rename(name):
     state.setting("device_name", " ".join(name.split())[:40])
 
 
-def full(ref):
-    """A link as it is stored: tmux and pid links belong to one computer, this one unless they say otherwise."""
+def full(ref, on=""):
+    """A link as it is stored: tmux and pid links belong to one computer, this one unless they (or `on`, a computer's id) say otherwise."""
     ref = (ref or "").strip() if isinstance(ref, str) else ""
     if not ref:
         return ""
     if not REF.match(ref) or ":" not in ref:
         raise Refused(400, "Name an agent like claude:<session id>, tmux:<name> or pid:<number>")
-    return ref + "@" + here() if ref.startswith(("tmux:", "pid:")) and "@" not in ref else ref
+    return ref + "@" + (on or here()) if ref.startswith(("tmux:", "pid:")) and "@" not in ref else ref
 
 
 def aliases_of(row, look):
@@ -192,7 +200,7 @@ def received(data, now=None):
     known = data.get("accounts") if isinstance(data.get("accounts"), dict) else {}
     now = time.time() if now is None else now
     with _lock:
-        _remote[dev["id"]] = dict(at=now, device=dict(id=dev["id"], name=words(dev.get("name"), 60) or "Computer", os=words(dev.get("os"), 12)),
+        _remote[dev["id"]] = dict(at=now, device=dict(id=dev["id"], name=words(dev.get("name"), 60) or "Computer", os=words(dev.get("os"), 12), host=words(dev.get("host"), 60)),
                                   nodes=clean, glasses=shown, accounts={words(k, 80): words(v, 120) for k, v in list(known.items())[:20]})
         kept = json.dumps(_remote[dev["id"]])
     try:
@@ -241,7 +249,9 @@ def report():
 def _db():
     db = state.database()
     db.execute("CREATE TABLE IF NOT EXISTS crew (id TEXT PRIMARY KEY, aliases TEXT, boss TEXT, name TEXT, role TEXT, task TEXT, note TEXT,"
-               " last TEXT, created REAL, ended REAL DEFAULT 0, result TEXT DEFAULT '', job INTEGER DEFAULT 0, pinned INTEGER DEFAULT 0)")
+               " last TEXT, created REAL, ended REAL DEFAULT 0, result TEXT DEFAULT '', job INTEGER DEFAULT 0, pinned INTEGER DEFAULT 0, said TEXT)")
+    if not any(c[1] == "said" for c in db.execute("PRAGMA table_info(crew)")):   # made before 0.8.0
+        db.execute("ALTER TABLE crew ADD COLUMN said TEXT")
     return db
 
 
@@ -249,18 +259,18 @@ def records():
     with _db() as db:
         found = [dict(zip(RECORD, r)) for r in db.execute("SELECT " + ",".join(RECORD) + " FROM crew ORDER BY created")]
     for r in found:
-        r["aliases"], r["last"] = json.loads(r["aliases"]), json.loads(r["last"] or "null")
+        r["aliases"], r["last"], r["said"] = json.loads(r["aliases"]), json.loads(r["last"] or "null"), json.loads(r["said"] or "null")
     return found
 
 
 def save(record):
     with _db() as db:
-        db.execute("INSERT OR REPLACE INTO crew VALUES (" + ",".join("?" * len(RECORD)) + ")",
-                   [json.dumps(record[k]) if k in ("aliases", "last") else record[k] for k in RECORD])
+        db.execute("INSERT OR REPLACE INTO crew (" + ",".join(RECORD) + ") VALUES (" + ",".join("?" * len(RECORD)) + ")",
+                   [json.dumps(record[k]) if k in ("aliases", "last", "said") else record[k] for k in RECORD])
 
 
 def blank(ref, now, **more):
-    return dict(dict(id=ref, aliases=[ref], boss="", name="", role="", task="", note="", last=None, created=now, ended=0, result="", job=0, pinned=0), **more)
+    return dict(dict(id=ref, aliases=[ref], boss="", name="", role="", task="", note="", last=None, created=now, ended=0, result="", job=0, pinned=0, said=None), **more)
 
 
 def _of(found, ref):
@@ -277,7 +287,7 @@ def add(ref, boss=None, name="", role="", task="", job=False):
         r = _of(found, ref) or blank(ref, now)
         if r["ended"] and job:   # the same name again: a new run
             r.update(ended=0, result="", note="", last=None, created=now)
-            _seen.pop(r["id"], None)
+            unsee(r["id"])
         if boss is not None:
             r["boss"] = full(boss)
             if loops(found, r):
@@ -343,12 +353,17 @@ def forget(ids=(), finished=False):
         with _db() as db:
             db.executemany("DELETE FROM crew WHERE id=?", [(r["id"],) for r in gone])
         for r in gone:
-            _seen.pop(r["id"], None)
+            unsee(r["id"])
     return dict(ok=True, gone=len(gone))
 
 
+def unsee(ident):
+    _seen.pop(ident, None)
+    _met.pop(ident, None)
+
+
 def fell(record, text):
-    last = record["last"] or {}
+    last = record["last"] or record["said"] or {}
     events.emit("down", pid=last.get("pid") or 0, provider=last.get("agent") or "", cwd=last.get("cwd") or "", tmux="",
                 title=record["name"] or last.get("name") or "", text=text)
 
@@ -367,6 +382,39 @@ def everything(now=None):
 
 def reachable(ident, now):
     return ident == here() or now - _remote.get(ident, dict(at=0))["at"] < QUIET
+
+
+def silent(said, now):
+    """At work by its own word, but it hasn't spoken for longer than it said it would."""
+    return said["state"] in ("working", "starting") and now - said["at"] > said["every"] * 60
+
+
+def standing(r, now):
+    """The state of an agent that isn't seen running right now and isn't over: by its own word, or by when it was last seen."""
+    last, said = r["last"], r["said"]
+    if said and not silent(said, now):
+        return last["state"] if last and _met.get(r["id"], 0) > said["at"] else said["state"]
+    if last:
+        return "offline" if said or not reachable(last["device"], now) else last["state"]
+    return "offline" if said else "starting"
+
+
+def lapse(r, now):
+    """Nobody sees this agent, so only its own word says that it runs. That doesn't count forever."""
+    said, quiet = r["said"], now - r["said"]["at"]
+    if said["state"] in ("working", "starting"):
+        if quiet > max(3 * said["every"] * 60, LOST):
+            r.update(ended=now, result="down")
+            save(r)
+            fell(r, "No word from it for %s." % ago(quiet))
+    elif quiet > RESTED:
+        r.update(ended=now, result="ended")
+        save(r)
+
+
+def ago(seconds):
+    minutes = max(1, int(seconds // 60))
+    return "%d min" % minutes if minutes < 100 else "%d h" % round(minutes / 60)
 
 
 KEPT = ("agent", "name", "task", "model", "effort", "state", "cwd", "where", "mode", "account", "device", "pid", "sandboxed", "started")
@@ -397,13 +445,16 @@ def follow(now):
             if r["ended"] and (r["result"] in ("down", "ended") or n["state"] in ("working", "waiting") and now - r["ended"] > GONE):
                 r.update(ended=0, result="")   # it is back
             named.update({a: r for a in r["aliases"]})
-            _seen[r["id"]] = now
+            _seen[r["id"]] = _met[r["id"]] = now
             if json.dumps(r, sort_keys=True) != before:
                 save(r)
         for r in found:
             if r["ended"]:
                 continue
             seen = _seen.setdefault(r["id"], now if r["last"] else 0)
+            if r["said"] and not r["job"] and (not r["last"] or r["said"]["at"] > seen + GONE or not reachable(r["last"]["device"], now)):
+                lapse(r, now)
+                continue
             if not r["last"]:
                 if r["job"] and now - r["created"] > STARTUP:
                     r.update(ended=now, result="down", note=r["note"] or "It never started")
@@ -433,7 +484,7 @@ def prune(found, now):
             at = up
         top.setdefault(at["id"], []).append(r)
     old = [r["id"] for tree in top.values() if all(r["ended"] and now - r["ended"] > KEEP for r in tree) for r in tree]
-    old += [r["id"] for tree in top.values() for r in tree if not r["ended"] and not r["last"] and now - r["created"] > KEEP]
+    old += [r["id"] for tree in top.values() for r in tree if not r["ended"] and not r["last"] and not r["said"] and now - r["created"] > KEEP]
     if old:
         with _db() as db:
             db.executemany("DELETE FROM crew WHERE id=?", [(i,) for i in old])
@@ -450,6 +501,7 @@ def tree():
     limits.settle(devices)
     named = {a: r for r in found for a in r["aliases"] + [r["id"]]}
     nodes, shown = [], set()
+    helpers = {(n["boss"], n["name"].casefold()) for n in live if n["kind"] == "subagent"}
     for n in live:
         r = next((named[a] for a in n["aliases"] if a in named), None) if n["kind"] == "session" else None
         if r:
@@ -459,16 +511,25 @@ def tree():
             over = r["result"] if r["ended"] else ""
             n.update(id=r["id"], boss=r["boss"] if r["boss"] or r["pinned"] else n["boss"], name=r["name"] or n["name"], role=r["role"], note=r["note"],
                      task=r["task"] or n["task"], job=bool(r["job"]), aliases=r["aliases"], ended=r["ended"], state=over or n["state"], pinned=bool(r["pinned"]))
+            if r["said"]:
+                n.update({k: n[k] or r["said"][k] for k in ("model", "effort", "where")})
         nodes.append(n)
     for r in found:
         if r["id"] in shown:
             continue
+        said = r["said"]
+        if said and said["inside"] and any((a, r["name"].casefold()) in helpers for a in (_of(found, r["boss"]) or dict(aliases=[r["boss"]]))["aliases"]):
+            continue   # a subagent its boss told about, and it is seen running too
         last = r["last"] or dict(agent="", name="", task="", model="", effort="", state="", cwd="", where="", mode="", account={}, device="", pid=0,
                                  sandboxed=False, started=r["created"])
-        away = bool(r["last"]) and not reachable(last["device"], now)
+        if said:
+            last = dict(last, **{k: said[k] for k in ("agent", "model", "effort", "cwd", "where") if said[k]})
+            last["device"] = last["device"] or settled(said["computer"], devices)
+            if said["account"]["label"]:
+                last["account"] = said["account"]
         nodes.append(dict(last, id=r["id"], aliases=r["aliases"], boss=r["boss"], kind="session", name=r["name"] or last["name"], role=r["role"],
                           task=r["task"] or last["task"], note=r["note"], job=bool(r["job"]), pinned=bool(r["pinned"]), context=0, tmux="", pid=0, ended=r["ended"],
-                          state=r["result"] or ("offline" if away else last["state"] if r["last"] else "starting")))
+                          state=r["result"] or standing(r, now), **(dict(kept=True, heard=said["at"], told=said["limit"]) if said else {})))
     ids = {a: n["id"] for n in nodes for a in n["aliases"] + [n["id"]]}
     for n in nodes:
         n["boss"] = ids.get(n["boss"], "")
@@ -479,12 +540,43 @@ def tree():
     for n in nodes:
         n["local"] = n["device"] == mine
         n["account"], n["limit"] = limits.of(n, devices)
+        told = n.pop("told", None)
+        if told and (not n["limit"] or n["limit"]["old"] and told["at"] > n["limit"]["at"]):
+            n["limit"] = limits.told(told)
         del n["aliases"]
     order = {n["id"]: i for i, n in enumerate(sorted(nodes, key=lambda n: (n["started"], n["id"])))}
     nodes.sort(key=lambda n: order[n["id"]])
     for d in devices:
         d.pop("accounts", None)
+        d.pop("host", None)
+        words_from = [n["heard"] for n in nodes if n["device"] == d["id"] and n.get("kept") and not n["ended"] and n["state"] != "offline"]
+        if words_from and not d["online"]:   # no app reports from there, but its agents do
+            d.update(online=True, seen=max(words_from))
     return dict(now=now, here=mine, devices=devices, nodes=nodes, juice=limits.link())
+
+
+def plain(name):
+    return re.sub(r"[^a-z0-9]+", "", re.sub(r"\.(local|lan)$", "", (name or "").strip().lower()))
+
+
+def settled(name, devices):
+    """The id of the computer an agent says it runs on. One nobody has heard of joins the list."""
+    wanted = plain(name)
+    if not wanted:
+        return ""
+    found = next((d for d in devices if wanted in (plain(d["name"]), plain(d.get("host")))), None)
+    if not found:
+        found = dict(id=hashlib.sha256(wanted.encode()).hexdigest()[:8], name=words(name, 60), os="mac" if "mac" in wanted else "linux", online=False, seen=0,
+                     glasses=[], accounts={}, host="")
+        devices.append(found)
+    return found["id"]
+
+
+def known_computers():
+    """Every computer this server knows, with the names it goes by."""
+    with _lock:
+        recall()
+        return [device()] + [r["device"] for r in _remote.values()]
 
 
 def untangle(nodes):
@@ -516,8 +608,8 @@ def whoami(rows):
     return ""
 
 
-def outline():
-    """The tree as text, for agents."""
+def outline(top=""):
+    """The tree as text, for agents: all of it, or one agent and everyone below it."""
     found = tree()
     names = {d["id"]: d["name"] for d in found["devices"]}
     under, lines = {}, []
@@ -527,11 +619,12 @@ def outline():
     def write(n, depth):
         about = [n["agent"], " ".join(w for w in (n["model"], n["effort"]) if w), names.get(n["device"], ""), n["account"].get("label", "")]
         left = "%d%% of its limit left%s" % (round(n["limit"]["left"]), ", an old reading" if n["limit"]["old"] else "") if n["limit"] else ""
-        lines.append("%s- %s [%s] (%s) id=%s%s" % ("  " * depth, n["name"] or n["agent"] or "agent", n["state"],
+        word = "no word for " + ago(found["now"] - n["heard"]) if n["state"] == "offline" and n.get("kept") else n["state"]
+        lines.append("%s- %s [%s] (%s) id=%s%s" % ("  " * depth, n["name"] or n["agent"] or "agent", word,
                                                      ", ".join(w for w in about + [left] if w), n["id"], " · " + n["note"] if n["note"] else ""))
         for child in under.get(n["id"], ()):
             write(child, depth + 1)
-    for n in under.get("", ()):
+    for n in [n for n in found["nodes"] if n["id"] == top] if top else under.get("", ()):
         write(n, 0)
     return "\n".join(lines) or "No agents are running."
 
@@ -544,4 +637,5 @@ def reset():
         _remote.clear()
         _busy.clear()
         _seen.clear()
+        _met.clear()
 

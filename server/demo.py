@@ -604,12 +604,12 @@ def member(ident, boss, agent_, name, state, model_, effort, device, where, minu
 
 
 _crew = [
-    member("m", "", "claude", "Ship Orbit 2.0", "working", "Opus 5.6", "high", LAPTOP, "Claude", 96, task="Plan the release, hand out the work, check what comes back"),
+    member("m", "", "claude", "Ship Orbit 2.0", "working", "Opus 5.6", "high", LAPTOP, "Claude", 96, kept=True, heard=40, task="Plan the release, hand out the work, check what comes back"),
     member("api", "m", "claude", "Rate limiting", "working", "Opus", "high", SERVER, "tmux", 72, tmux="claude-7c21e0", pid=41207, task="60 requests a minute per key, with tests"),
     member("api/a91f02c", "api", "claude", "Write integration tests for the limiter", "working", "Sonnet 5.5", "", SERVER, "", 6, kind="subagent", pid=41207, sub="a91f02c"),
     member("api/b17e9d0", "api", "claude", "Audit the auth middleware", "done", "Haiku 5.5", "", SERVER, "", 14, kind="subagent", pid=41207, sub="b17e9d0", ended=T0 - 660),
     member("db", "m", "codex", "Move the store to Postgres", "idle", "GPT-6.2-Sol", "medium", SERVER, "tmux", 70, tmux="codex-19be44", pid=41388, task="Keep the old file as a fallback for one release"),
-    member("web", "m", "claude", "Web app", "working", "Opus 5.6", "medium", LAPTOP, "Claude", 55, task="The orbit list, the map and the settings page"),
+    member("web", "m", "claude", "Web app", "working", "Opus 5.6", "medium", LAPTOP, "Claude", 55, kept=True, heard=150, task="The orbit list, the map and the settings page"),
     member("web1", "web", "agy", "Orbit map", "working", "Gemini 4 Neon", "xhigh", SERVER, "tmux", 31, mode="headless", job=True, note="Panning works; labels next"),
     member("web2", "web", "agy", "Settings page", "down", "Gemini 4 Neon", "high", SERVER, "tmux", 28, mode="headless", job=True, ended=T0 - 300),
     member("web3", "web", "claude", "Accessibility review", "waiting", "Sonnet 5.6", "medium", LAPTOP, "Terminal", 12, task="May it install axe-core?"),
@@ -628,7 +628,7 @@ def hierarchy():
     nodes = []
     for n in _crew:
         account, limit = limits.of(n, [dict(d, accounts={}) for d in devices])
-        nodes.append(dict(n, account=account, limit=limit, local=n["device"] == SERVER))
+        nodes.append(dict(n, account=account, limit=limit, local=n["device"] == SERVER, **(dict(heard=now - n["heard"]) if n.get("kept") else {})))
     return dict(now=now, here=SERVER, devices=devices, nodes=nodes, juice=dict(connected=_juice_on[0], url="http://100.64.0.1:8980" if _juice_on[0] else "", error=""), sharing=[])
 
 

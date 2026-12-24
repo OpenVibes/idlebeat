@@ -12,6 +12,7 @@
 """
 import argparse
 import ipaddress
+import json
 import os
 import re
 import secrets
@@ -22,6 +23,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -61,13 +63,21 @@ def watch(interval=5):
         time.sleep(interval)
 
 
-def mcp_setup(name):
-    """Make an agent key and register Idlebeat's MCP server with every CLI installed here."""
-    addr = output("tailscale", "ip", "-4")
-    url = "http://%s:8840/mcp" % addr
-    key = secrets.token_urlsafe(32)
-    with state.database() as db:
-        db.execute("INSERT OR REPLACE INTO accounts VALUES (?,?,?)", (name, "agent", state.digest(key)))
+def mcp_setup(name, server=""):
+    """Make an agent key and register Idlebeat's MCP server with every CLI installed here.
+    With `server`, this computer has no Idlebeat service: its CLIs get that server, with an agent key read from stdin."""
+    if server:
+        url, key = server.rstrip("/") + "/mcp", sys.stdin.readline().strip()
+        hello = dict(jsonrpc="2.0", id=1, method="initialize", params={})
+        try:
+            urllib.request.urlopen(urllib.request.Request(url, json.dumps(hello).encode(), {"Authorization": "Bearer " + key, "Content-Type": "application/json"}), timeout=10).close()
+        except (OSError, ValueError) as e:
+            sys.exit("%s doesn't accept this key: %s" % (url, e))
+    else:
+        url = "http://%s:8840/mcp" % output("tailscale", "ip", "-4")
+        key = secrets.token_urlsafe(32)
+        with state.database() as db:
+            db.execute("INSERT OR REPLACE INTO accounts VALUES (?,?,?)", (name, "agent", state.digest(key)))
     header = "Authorization: Bearer " + key
     done = []
     steps = {
@@ -85,6 +95,13 @@ def mcp_setup(name):
             r = subprocess.run([exe, *args], capture_output=True, text=True, timeout=60, cwd=where)
         reason = (r.stderr or r.stdout).strip().splitlines()[-1:] if r.returncode else []
         done.append(tool + (" ok" if not r.returncode else " FAILED (%s)" % (reason[0] if reason else r.returncode)))
+    antigravity = Path.home() / ".gemini/config/mcp_config.json"
+    if not shutil.which("agy") and antigravity.exists():   # the app without its command
+        done.append("antigravity " + add_server(antigravity, "mcpServers", dict(serverUrl=url, headers=dict(Authorization="Bearer " + key))))
+    for config in (Path.home() / ".config/opencode" / f for f in ("opencode.json", "opencode.jsonc")):
+        if config.exists():
+            done.append("opencode " + add_server(config, "mcp", dict(type="remote", url=url, enabled=True, oauth=False, headers=dict(Authorization="Bearer " + key))))
+            break
     if shutil.which("codex"):
         config = Path.home() / ".codex/config.toml"
         text = config.read_text() if config.exists() else ""
@@ -98,7 +115,22 @@ def mcp_setup(name):
             f.write(text)
         done.append("codex ok")
     print("MCP server %s registered as 'idlebeat' with: %s" % (url, ", ".join(done) or "no CLI found"))
-    print("Agents can now send files with the send_file tool. Sessions started before now need a restart.")
+    print("Agents can now send files and keep their hierarchy there. Sessions started before now need a restart.")
+
+
+def add_server(config, group, entry):
+    """Put Idlebeat into a CLI's JSON settings. What can't be read is left alone."""
+    try:
+        data = json.loads(config.read_text())
+        data.setdefault(group, {})["idlebeat"] = entry
+    except (OSError, ValueError, AttributeError, TypeError):
+        return "SKIPPED (can't read %s)" % config
+    backup = config.with_name(config.name + ".bak-idlebeat")
+    shutil.copyfile(config, backup)
+    backup.chmod(0o600)
+    config.write_text(json.dumps(data, indent=2) + "\n")
+    config.chmod(0o600)
+    return "ok"
 
 
 def pairing_link(key, port=8840):
@@ -145,6 +177,7 @@ def main():
     sub.add_parser("revoke").add_argument("name")
     setup = sub.add_parser("mcp-setup", help="Register Idlebeat's MCP server (send files to the app) with the CLIs here")
     setup.add_argument("--name", default="agents")
+    setup.add_argument("--server", default="", help="On a computer without the service: the address of your Idlebeat server. Reads an agent key from stdin")
     allow = sub.add_parser("custom-agents", help="Allow adding agent CLIs from the app on a server without agent-jail")
     allow.add_argument("value", choices=("on", "off"))
     tree = sub.add_parser("crew", help="The hierarchy: say which agent started which").add_subparsers(dest="do", required=True)
@@ -176,7 +209,7 @@ def main():
     if args.command == "crew":
         return crew_command(args)
     if args.command == "mcp-setup":
-        return mcp_setup(args.name)
+        return mcp_setup(args.name, args.server)
     if args.command == "custom-agents":
         state.setting("custom_agents", args.value)
         return print("Adding agents from the app is %s." % args.value)

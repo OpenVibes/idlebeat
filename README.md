@@ -118,14 +118,14 @@ The Android app reads it in the background about every 15 minutes (Android decid
 
 ### Hierarchy
 
-When agents start other agents, the **Hierarchy** tab shows who works for whom, across computers. Every agent carries its state (working, needs you, idle, done, failed, down, out of limit, offline), its model, the computer and app it runs in, the account it is signed in with, and how much of that account's usage limit is left. Tap one for its details, open its conversation, or change who it reports to.
+When agents start other agents, the **Hierarchy** tab shows who works for whom, across computers. Every agent carries its state (working, needs you, idle, done, failed, down, out of limit, offline, no word), its model, the computer and app it runs in, the account it is signed in with, and how much of that account's usage limit is left. Tap one for its details, open its conversation, or change who it reports to.
 
 The **chart** draws every agent as the mark of the company behind its model, with its team below it: the ring is its state, the small glass what is left of its limit, and dots run down the lines to whoever is working. **List** shows the same tree as cards with everything written out.
 
 Links come from three places:
 
 - **By itself:** a session started from another session's shell, Claude Code's subagents, and sessions the Claude desktop app started from another one.
-- **From the agents:** the MCP tools `link_agent`, `list_agents` and `agent_done`.
+- **From the agents:** a manager puts its whole team in the tree with Idlebeat's [MCP](#files-from-your-agents-mcp) tools and keeps it true itself, from any computer. See below.
 - **From your scripts:** the `crew` command on the server. A `--job` that disappears without saying it is done shows up as **down**, and your phone hears about it.
 
 ```sh
@@ -138,7 +138,19 @@ python3 $M crew list                                       # the tree, as text
 python3 $M crew name Tower                                 # what this computer is called
 ```
 
-**Your Mac in the same tree:** control-click a server in the Mac app and choose **Show this Mac in its hierarchy**. While the app is open it then sends that server, every 10 seconds, the Mac's running agents with their titles, tasks, folders, accounts and limits. It is off until you turn it on, and nothing is sent to anyone else.
+**A tree the agents keep.** The server's MCP instructions tell every agent that hands out work to show its team first, so a manager does this by itself:
+
+| Tool | What it does |
+| --- | --- |
+| `build_hierarchy` | puts the manager and everyone it starts in the tree, at any depth, in one call; again to add people. A lead uses the id its boss gave it to build its own team below |
+| `update_agents` | state, progress, model, account, limit, or a new boss, for one or many agents |
+| `check_in` | "still at it", for itself or for the whole team, and when the next word is due |
+| `agent_done`, `remove_agents` | finished or failed; out of the tree |
+| `list_agents`, `link_agent` | the tree as text; one agent of this server below another |
+
+The tree lives on the server, so nothing has to be open on the computer the agents run on. An agent the server can see (its own sessions, or a Mac that reports) is shown as it is seen. For the others their word counts for 30 minutes, or for as long as they said; then they show as **no word**, and after three times that long (at least an hour) as **down**. These tools change what the tree shows, never the agents: they can't start or stop anybody. Who you put an agent below in the app stays as you chose.
+
+**Your Mac in the same tree:** control-click a server in the Mac app and choose **Show this Mac in its hierarchy**. While the app is open it then sends that server, every 10 seconds, the Mac's running agents with their titles, tasks, folders, accounts and limits. It is off until you turn it on, and nothing is sent to anyone else. Agents that keep their own tree don't need it.
 
 **Limits** are what the CLIs last wrote to their own files (Claude Code and Codex); Antigravity is asked every 15 minutes while one of its sessions runs. For live limits, and for the other CLIs, connect [Juice](https://github.com/OpenVibes/juice) with a key that can only read. Only operators see the hierarchy.
 
@@ -152,7 +164,7 @@ prints a key and an `idlebeat://add?server=…&key=…` link. Turn the link into
 
 ### Files from your agents (MCP)
 
-Each server also speaks MCP (streamable HTTP) at `http://<server>:8840/mcp`, with `send_file` (a file, or a folder as a zip, up to 200 MB), `send_note`, and the three [hierarchy](#hierarchy) tools. What agents send appears in the app's inbox, with a download link that is signed and expires after 15 minutes. **Request a file** in a chat asks the agent to use it.
+Each server also speaks MCP (streamable HTTP) at `http://<server>:8840/mcp`, with `send_file` (a file, or a folder as a zip, up to 200 MB), `send_note`, and the [hierarchy](#hierarchy) tools. What agents send appears in the app's inbox, with a download link that is signed and expires after 15 minutes. **Request a file** in a chat asks the agent to use it.
 
 Register it with every CLI on the server in one go:
 
@@ -160,7 +172,14 @@ Register it with every CLI on the server in one go:
 python3 ~/.local/share/idlebeat/server/manager.py mcp-setup
 ```
 
-It creates an **agent** key (it can send files and notes and use the hierarchy tools, nothing else) and adds the `idlebeat` MCP server to Claude Code, Gemini CLI and agy (`mcp add -s user`) and Codex (`~/.codex/config.toml`). Running it again rotates the key. Sessions started before that need a restart to see the tools.
+It creates an **agent** key (it can send files and notes and use the hierarchy tools, nothing else) and adds the `idlebeat` MCP server to Claude Code, Gemini CLI and agy (`mcp add -s user`), Codex (`~/.codex/config.toml`) and OpenCode. Running it again rotates the key. Sessions started before that need a restart to see the tools.
+
+For agents on a computer without the service, like your Mac, make a key on the server and give it to the same command there. Files are still sent from the server's own disk, so what these agents get out of it is the hierarchy and notes:
+
+```sh
+ssh my-server 'python3 ~/.local/share/idlebeat/server/manager.py account mac --role agent' |
+  python3 server/manager.py mcp-setup --server http://<server>:8840
+```
 
 Agents can only send files from inside the service user's home, never from hidden top-level folders (`~/.ssh`, `~/.config`…). If the server sandboxes agents with an allow list in `~/.config/agent-jail/allow`, only `~/Desktop` and the folders listed there are allowed. Received files are kept in `~/.local/state/idlebeat/inbox/` until you delete them.
 
@@ -215,6 +234,7 @@ The real dashboard with made-up sessions that switch between working and idle, m
                                    ├─ compact.py: an agent writes the brief a new session starts from
  Agent CLIs ── POST /mcp ────────▶ ├─ inbox.py: files and notes from send_file / send_note
                                    ├─ crew.py, limits.py: who started whom, on every computer (GET /api/crew)
+                                   ├─ team.py: the part of the hierarchy that agents keep themselves
                                    └─ events.py: what changed, for notifications (GET /api/events)
 ```
 
@@ -233,6 +253,7 @@ server/   Python standard library only
           sessions.py      a running process matched to its conversation; history.py: the ones that ended
           conversation.py  reading, export, hand-over; transcript.py: the pieces the CLIs' logs share
           launch.py        starting, reopening, switching; compact.py: compaction; terminal.py: tmux
+          crew.py, limits.py, share.py, team.py       the hierarchy, usage limits, a Mac's report, the agents' own tools for it
           inbox.py, events.py, state.py, places.py    files from agents, notifications, storage, folders
           local.py         the same for the Mac app's This Mac view, without a service
           demo.py, install.sh, test_*.py

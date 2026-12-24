@@ -221,6 +221,12 @@ def reading(glass):
                 old=now - glass["at"] > OLD)
 
 
+def told(said):
+    """A limit an agent gave itself: dict(left, window, resets_at, at)."""
+    glass = dict(at=said["at"], windows=[dict(title=said["window"] or "Limit", minutes=0, left=said["left"], resets_at=said["resets_at"])])
+    return dict(reading(glass), at=said["at"], source="agent")
+
+
 def names():
     """What the user calls accounts that only have a number."""
     try:

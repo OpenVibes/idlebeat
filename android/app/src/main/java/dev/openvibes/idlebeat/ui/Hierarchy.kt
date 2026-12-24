@@ -299,7 +299,7 @@ private fun NodeCard(n: Node, crew: Crew, board: Dashboard, open: () -> Unit) {
             val role = roleOf(n, crew)
             Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (role.isNotEmpty() && !n.inside) { Tag(role); Spacer(Modifier.width(8.dp)) }
-                Text(listOf(if (n.agent.isEmpty()) "" else agent.short, n.model, n.effort).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { "Waiting for it to start" },
+                Text(listOf(if (n.agent.isEmpty()) "" else agent.short, n.model, n.effort).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { if (n.kept) "Model not told" else "Waiting for it to start" },
                     color = C.muted, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (n.inside) return@Column
@@ -355,7 +355,7 @@ fun Member(model: AppModel, sheet: Sheet.Member) {
                     model.folded = if (n.id in model.folded) model.folded - n.id else model.folded + n.id
                     model.sheet = null
                 }
-                if (n.over && !n.inside) Other("Remove") { task.run { model.api(server)!!.crewForget(n.id); model.sheet = null; model.loadCrew(server) } }
+                if ((n.over || n.kept) && !n.inside) Other("Remove") { task.run { model.api(server)!!.crewForget(n.id); model.sheet = null; model.loadCrew(server) } }
             }
         },
     ) {
@@ -368,11 +368,12 @@ fun Member(model: AppModel, sheet: Sheet.Member) {
         Fact("Agent", listOf(agent.name, modelWords(n.model, n.effort)).filter { it.isNotEmpty() }.joinToString(" · "))
         if (computer != null) {
             Fact("Computer", computer.name + if (computer.online) "" else ", offline")
-            Fact("App", listOf(n.where.ifEmpty { "Background process" }, n.tmux).filter { it.isNotEmpty() }.joinToString(" · "))
+            Fact("App", listOf(n.where.ifEmpty { if (n.kept) "Not told" else "Background process" }, n.tmux).filter { it.isNotEmpty() }.joinToString(" · "))
         }
         if (n.cwd.isNotEmpty()) Fact("Folder", if (n.local) tilde(n.cwd, board.home) else n.cwd)
         if (computer != null) Fact("Account", accountWords(n))
         Fact(if (n.ended > 0) "Ended" else "Started", if (n.ended > 0) ago(n.ended, now) else duration((now - n.started).toLong()) + " ago")
+        if (n.kept && n.ended == 0.0) Fact("Last word", ago(n.heard, now))
         if (!n.inside) Fact("Reports to") { BossPick(model, server, crew, n, task) }
         if (team.isNotEmpty()) Fact("Team", "${plural(team.size, "agent", "agents")}, ${team.count { it.state == "working" }} working")
         if (computer != null) Limits(n, crew, agent, now)
@@ -423,7 +424,7 @@ private fun ColumnScope.Limits(n: Node, crew: Crew, agent: Agent, now: Double) {
             Box(Modifier.fillMaxHeight().fillMaxWidth((w.left / 100).toFloat().coerceIn(0f, 1f)).clip(RoundedCornerShape(4.dp)).background(if (w.left < 20) C.danger else C.of(agent)))
         }
     }
-    Text((if (limit.juice) "From Juice" else "From the CLI's own files") + if (limit.at > 0) ", " + ago(limit.at, now) else "", color = C.faint, fontSize = 12.5.sp)
+    Text((if (limit.juice) "From Juice" else if (limit.told) "Told by the agent" else "From the CLI's own files") + if (limit.at > 0) ", " + ago(limit.at, now) else "", color = C.faint, fontSize = 12.5.sp)
 }
 
 @Composable

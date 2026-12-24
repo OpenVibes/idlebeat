@@ -43,7 +43,7 @@ function roleOf(n) {
 function titleOf(n) { return n.name || n.task || agent(n.agent).name; }
 /* Out of its limit: it won't get further until the limit resets. */
 function dry(n) { return !!n.limit && !n.limit.old && n.limit.left <= 0.5 && !OVER.includes(n.state) && n.state !== 'working'; }
-function stateWords(n) { return dry(n) ? 'Out of limit' : STATES[n.state] || n.state; }
+function stateWords(n) { return dry(n) ? 'Out of limit' : n.kept && n.state === 'offline' ? 'No word' : STATES[n.state] || n.state; }
 function until(at) {
   const m = Math.max(1, Math.round((at * 1000 - Date.now()) / 60000));
   return m < 60 ? 'in ' + m + ' min' : m < 1440 ? 'at ' + new Date(at * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : 'in ' + plural(Math.round(m / 1440), 'day', 'days');
@@ -67,10 +67,11 @@ function pour(box, limit, color) {
   box.classList.toggle('low', !!limit && left > 0.5 && left < 20);
   box.classList.toggle('old', !!limit?.old);
 }
+const SOURCES = limit => limit.source === 'juice' ? 'From Juice' : limit.source === 'agent' ? 'Told by the agent' : 'From the CLI’s own files';
 function limitTitle(limit) {
   if (!limit) return 'Nobody has told Idlebeat this account’s limit';
   return limit.windows.map(w => w.title + ': ' + Math.round(w.left) + '% left' + (w.resets_at ? ', resets ' + until(w.resets_at) : '')).join('\n') +
-    '\n' + (limit.source === 'juice' ? 'From Juice' : 'From the CLI’s own files') + ', ' + (limit.at ? ago(limit.at * 1000) : 'some time ago');
+    '\n' + SOURCES(limit) + ', ' + (limit.at ? ago(limit.at * 1000) : 'some time ago');
 }
 
 /* ---------- computers ---------- */
@@ -121,7 +122,7 @@ function cardFor(n) {
   set(x.name, titleOf(n));
   crewState(x.state, x.word, n);
   set(x.role, role); x.role.hidden = !role || sub;
-  set(x.model, [n.agent ? a.short : '', n.model, n.effort].filter(Boolean).join(' · ') || 'Waiting for it to start');
+  set(x.model, [n.agent ? a.short : '', n.model, n.effort].filter(Boolean).join(' · ') || (n.kept ? 'Model not told' : 'Waiting for it to start'));
   const line = n.note || (n.task !== titleOf(n) ? n.task : '');
   set(x.task, line); x.task.hidden = !line || sub;
   x.foot.hidden = sub || !d;
@@ -291,10 +292,11 @@ function renderNode() {
   if (n.note) words.append(el('p', 'note-line', n.note));
   if (words.children.length) out.push(words);
   facts.append(fact('Agent', [a.name, n.model, n.effort].filter(Boolean).join(' · ')));
-  if (d) facts.append(fact('Computer', d.name + (d.online ? '' : ', offline')), fact('App', [n.where || 'Background process', n.tmux].filter(Boolean).join(' · ')));
+  if (d) facts.append(fact('Computer', d.name + (d.online ? '' : ', offline')), fact('App', [n.where || (n.kept ? 'Not told' : 'Background process'), n.tmux].filter(Boolean).join(' · ')));
   if (n.cwd) facts.append(fact('Folder', n.local ? tilde(n.cwd) : n.cwd));
   if (d) facts.append(fact('Account', accountWords(n), n.account.id && !n.account.label ? nameAccount(n) : null));
   facts.append(fact(n.ended ? 'Ended' : 'Started', n.ended ? ago(n.ended * 1000) : duration(Math.max(0, Math.round(Date.now() / 1000 - n.started))) + ' ago'));
+  if (n.kept && !n.ended) facts.append(fact('Last word', ago(n.heard * 1000)));
   if (n.kind === 'session') facts.append(fact('Reports to', bossPick(n)));
   const team = below(n);
   if (team.length) facts.append(fact('Team', plural(team.length, 'agent', 'agents') + ', ' + team.filter(k => k.state === 'working').length + ' working'));
@@ -319,7 +321,7 @@ function limitBlock(n, a) {
     row.append(el('span', '', w.title), bar, el('b', '', Math.round(w.left) + '% left'), el('small', '', w.resets_at ? 'resets ' + until(w.resets_at) : ''));
     box.append(row);
   }
-  box.append(el('small', '', (n.limit.source === 'juice' ? 'From Juice, ' : 'From the CLI’s own files, ') + (n.limit.at ? ago(n.limit.at * 1000) : 'some time ago')));
+  box.append(el('small', '', SOURCES(n.limit) + ', ' + (n.limit.at ? ago(n.limit.at * 1000) : 'some time ago')));
   return box;
 }
 function nameAccount(n) {
@@ -347,9 +349,9 @@ function bossPick(n) {
 function nodeActions(n) {
   const acts = [], row = n.local && n.pid ? rowByPid(n.pid) : null, kids = childrenOf(n.id).length;
   if (kids) acts.push(button('ghost', folded.has(n.id) ? 'Unfold team' : 'Fold team', () => { folded.has(n.id) ? folded.delete(n.id) : folded.add(n.id); renderCrew(); nodeActions(n); }));
-  if (OVER.includes(n.state) && n.kind === 'session') acts.push(button('ghost', 'Remove', async () => {
+  if ((OVER.includes(n.state) || n.kept) && n.kind === 'session') acts.push(button('ghost', 'Remove', async () => {
     try { await request('crew/forget', {ref: n.id}); closeSides(); loadCrew(); } catch (e) { failed(e); }
-  }, 'Take it out of the tree'));
+  }, n.kept && !n.ended ? 'Take it out of the tree. This doesn’t stop the agent' : 'Take it out of the tree'));
   if (row?.managed) acts.push(button('ghost', 'Stop', () => askStop(row)));
   if (row) acts.push(button('primary', 'Open conversation', () => {
     openPanel({pid: n.pid});

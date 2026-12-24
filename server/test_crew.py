@@ -201,7 +201,8 @@ class OtherComputersTest(CrewCase):
         text, _ = tool("list_agents")
         self.assertRegex(text, r"(?s)^- claude:manager-1 \[working\].*\n  - Reviewer \[starting\]")
         self.assertFalse(tool("agent_done", agent="tmux:job-1")[1])
-        self.assertEqual(tool("agent_done", agent="tmux:nobody"), ("No such agent in the hierarchy", True))
+        text, wrong = tool("agent_done", agent="tmux:nobody")
+        self.assertTrue(wrong and text.startswith("No agent tmux:nobody in the hierarchy"))
 
 
 class ScanTest(CrewCase):

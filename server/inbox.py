@@ -1,4 +1,4 @@
-"""Files and notes that agents send to the apps, with Idlebeat's MCP tools."""
+"""Idlebeat's MCP server, and the files and notes that agents send to the apps with it. Its tools for the hierarchy are in team.py."""
 import mimetypes
 import os
 import secrets
@@ -8,10 +8,10 @@ import time
 import zipfile
 from pathlib import Path
 
-import crew
 import events
 import places
 import state
+import team
 from launch import Refused
 
 MAX_FILE = 200 << 20
@@ -116,27 +116,7 @@ TOOLS = [
         "you're waiting for their answer."),
          inputSchema=dict(type="object", required=["text"], properties=dict(
              text=dict(type="string", description="The message, one or two sentences")))),
-    dict(name="list_agents", description=(
-        "The agents running on the user's computers as a tree: who started whom, what each is doing, on which computer and account, and how "
-        "much of its usage limit is left. Each line ends with the agent's id."),
-         inputSchema=dict(type="object", properties={})),
-    dict(name="link_agent", description=(
-        "Show in the user's hierarchy that an agent works for another one. Use it when you start an agent in a way Idlebeat can't follow (over SSH, "
-        "in tmux, on another computer). Agents you start as your own child processes, and your subagents, are linked by themselves."),
-         inputSchema=dict(type="object", required=["agent", "boss"], properties=dict(
-             agent=dict(type="string", description="tmux:<session name>, pid:<number>, claude:<session id>, or an id from list_agents"),
-             boss=dict(type="string", description="Who it works for, in the same form: usually you"),
-             name=dict(type="string", description="A short name for it"), role=dict(type="string", description="For example Lead, Builder, Reviewer"),
-             task=dict(type="string", description="What it is working on, one sentence")))),
-    dict(name="agent_done", description="Say that an agent of the hierarchy has finished its work, or failed.",
-         inputSchema=dict(type="object", required=["agent"], properties=dict(
-             agent=dict(type="string", description="Its id, or tmux:<session name>"), ok=dict(type="boolean", description="false when it failed"),
-             note=dict(type="string", description="One line on the result")))),
 ]
-
-
-def _word(args, key):
-    return args[key] if isinstance(args.get(key), str) else ""
 
 
 def mcp(message, sender, version):
@@ -148,14 +128,13 @@ def mcp(message, sender, version):
         result = dict(protocolVersion=asked if asked in ("2024-11-05", "2025-03-26", "2025-06-18") else "2025-06-18",
                       capabilities=dict(tools=dict(listChanged=False)), serverInfo=dict(name="idlebeat", version=version),
                       instructions="Idlebeat delivers files and short notes to the user's phone and Mac. When the "
-                                   "user asks for a file, send it with send_file. It also shows the user which agent works "
-                                   "for which: link the agents you start elsewhere with link_agent.")
+                                   "user asks for a file, send it with send_file. " + team.GUIDE)
     elif method == "ping":
         result = {}
     elif method == "tools/list":
-        result = dict(tools=TOOLS)
+        result = dict(tools=TOOLS + team.tools())
     elif method == "tools/call":
-        args = params.get("arguments") or {}
+        args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
         try:
             if params.get("name") == "send_file":
                 real = sendable(args.get("path"))
@@ -172,13 +151,8 @@ def mcp(message, sender, version):
                                (item, "note", "", 0, "", body[:2000], "", sender, time.time()))
                 events.emit("note", id=item, text=body[:600], sender=sender)
                 text = "The note is in the user's Idlebeat inbox."
-            elif params.get("name") == "list_agents":
-                text = crew.outline()
-            elif params.get("name") == "link_agent":
-                text = "Linked. Its id is " + crew.add(*(_word(args, k) for k in ("agent", "boss", "name", "role", "task")))["id"]
-            elif params.get("name") == "agent_done":
-                crew.done(_word(args, "agent"), args.get("ok") is not False, _word(args, "note"))
-                text = "Noted."
+            elif params.get("name") in team.TOOLS:
+                text = team.TOOLS[params["name"]](args)
             else:
                 return dict(jsonrpc="2.0", id=ident, error=dict(code=-32602, message="Unknown tool"))
             result = dict(content=[dict(type="text", text=text)])

@@ -10,7 +10,8 @@ import kotlin.math.roundToInt
 data class LimitWindow(val title: String, val left: Double, val resetsAt: Double)
 
 /** How much of an agent's usage limit is left. [left] is the window that runs out first; [old] when nobody has looked for a while. */
-data class Limit(val left: Double, val window: String, val resetsAt: Double, val old: Boolean, val juice: Boolean, val at: Double, val windows: List<LimitWindow>)
+data class Limit(val left: Double, val window: String, val resetsAt: Double, val old: Boolean, val juice: Boolean, val at: Double, val windows: List<LimitWindow>,
+    val told: Boolean = false)   // the agent said so itself
 
 /** One agent CLI's limit on one computer. */
 data class Pot(val agent: String, val account: String, val plan: String, val limit: Limit?)
@@ -43,6 +44,8 @@ data class Node(
     val account: String = "",
     val plan: String = "",
     val limit: Limit? = null,
+    val kept: Boolean = false,    // nobody sees it running: it is here by its own or its manager's word
+    val heard: Double = 0.0,      // when that last came
 ) {
     val over get() = state in OVER
     /** Out of its limit: it won't get further until the limit resets. */
@@ -140,7 +143,7 @@ fun stateWords(n: Node) = if (n.dry) "Out of limit" else when (n.state) {
     "ended" -> "Ended"
     "failed" -> "Failed"
     "down" -> "Down"
-    "offline" -> "Offline"
+    "offline" -> if (n.kept) "No word" else "Offline"
     else -> "Idle"
 }
 
@@ -170,7 +173,7 @@ object CrewParse {
     private fun limit(o: JSONObject?): Limit? {
         val windows = o?.optJSONArray("windows").objects().map { LimitWindow(it.str("title"), it.num("left"), it.num("resets_at")) }
         if (o == null || windows.isEmpty()) return null
-        return Limit(o.num("left"), o.str("window"), o.num("resets_at"), o.optBoolean("old"), o.str("source") == "juice", o.num("at"), windows)
+        return Limit(o.num("left"), o.str("window"), o.num("resets_at"), o.optBoolean("old"), o.str("source") == "juice", o.num("at"), windows, o.str("source") == "agent")
     }
 
     private fun node(o: JSONObject): Node {
@@ -180,7 +183,7 @@ object CrewParse {
             model = o.str("model"), effort = o.str("effort"), state = o.str("state"), where = o.str("where"), tmux = o.str("tmux"), cwd = o.str("cwd"),
             pid = o.optInt("pid"), subagent = o.str("sub"), inside = o.str("kind") == "subagent", started = o.num("started"), ended = o.num("ended"),
             computer = o.str("device"), local = o.optBoolean("local"), accountId = account?.str("id").orEmpty(), account = account?.str("label").orEmpty(),
-            plan = account?.str("plan").orEmpty(), limit = limit(o.optJSONObject("limit")),
+            plan = account?.str("plan").orEmpty(), limit = limit(o.optJSONObject("limit")), kept = o.optBoolean("kept"), heard = o.num("heard"),
         )
     }
 

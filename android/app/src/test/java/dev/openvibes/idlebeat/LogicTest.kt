@@ -216,6 +216,17 @@ class LogicTest {
         assertEquals("Out of limit", stateWords(someone.copy(state = "idle", limit = empty)))
         assertEquals("Idle", stateWords(someone.copy(state = "idle", limit = empty.copy(old = true))))
         assertEquals("Down", stateWords(someone.copy(state = "down", limit = empty)))
+        assertEquals("Offline", stateWords(someone.copy(state = "offline")))
+        assertEquals("No word", stateWords(someone.copy(state = "offline", kept = true)))
+    }
+
+    @Test
+    fun `agents that are there by their own word`() {
+        val crew = CrewParse.crew(JSONObject("""{"nodes":[{"id":"kept:a1.web","name":"Web app","state":"working","kept":true,"heard":1700000000.5,
+            "limit":{"left":40,"window":"Week","source":"agent","windows":[{"title":"Week","left":40,"resets_at":0}]}},{"id":"tmux:x","state":"idle"}]}"""))
+        val web = crew.nodes[0]
+        assertEquals(listOf(true, 1700000000.5, true, false), listOf(web.kept, web.heard, web.limit!!.told, web.limit!!.juice))
+        assertEquals(listOf(false, 0.0), listOf(crew.nodes[1].kept, crew.nodes[1].heard))
         assertEquals("Another account (733d)", accountWords(someone.copy(accountId = "733d300f")))
         assertEquals(listOf("in 1 min", "in 45 min", "in 5 h", "in 3 days"), listOf(5.0, 2700.0, 18000.0, 260000.0).map { until(it, 0.0) })
     }

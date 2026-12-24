@@ -31,7 +31,7 @@ import share
 import state
 from launch import Refused
 
-VERSION = "0.7.1"
+VERSION = "0.8.0"
 WEB = Path(__file__).resolve().parents[1] / "web"
 KINDS = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
 ASSETS = {"/" + p.name: (p.name, KINDS[p.suffix]) for p in WEB.iterdir() if p.suffix in KINDS}
