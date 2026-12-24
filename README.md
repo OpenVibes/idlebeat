@@ -138,7 +138,7 @@ python3 $M crew name Tower                                 # what this computer 
 
 **Your Mac in the same tree:** control-click a server in the Mac app and choose **Show this Mac in its hierarchy**. While the app is open it then sends that server, every 10 seconds, the Mac's running agents with their titles, tasks, folders, accounts and limits. It is off until you turn it on, and nothing is sent to anyone else.
 
-**Limits** are what the CLIs last wrote to their own files (Claude Code and Codex). For live limits, and for the other CLIs, connect [Juice](https://github.com/OpenVibes/juice) with a key that can only read. Only operators see the hierarchy.
+**Limits** are what the CLIs last wrote to their own files (Claude Code and Codex); Antigravity is asked every 15 minutes while one of its sessions runs. For live limits, and for the other CLIs, connect [Juice](https://github.com/OpenVibes/juice) with a key that can only read. Only operators see the hierarchy.
 
 ### Pairing a phone
 

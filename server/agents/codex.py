@@ -17,6 +17,8 @@ class Codex(Agent):
     name, short, vendor, color = "Codex", "Codex", "OpenAI", "#5fd4c4"
     markers = ("@openai/codex/",)
     headless_commands = frozenset({"exec", "e"})
+    value_flags = frozenset({"-c", "--config", "-m", "--model", "-s", "--sandbox", "-a", "--ask-for-approval", "-p", "--profile", "-C", "--cd",
+                             "-i", "--image", "--enable", "--disable", "--add-dir"})
     not_sessions = frozenset({"app-server", "mcp-server", "login", "completion"})
     efforts = ("low", "medium", "high", "xhigh")
     can_resume = can_fork = can_summarise = True

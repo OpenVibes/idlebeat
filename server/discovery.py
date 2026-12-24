@@ -38,9 +38,15 @@ def named(tool, argv):
     return agent.named(argv[1:]) if agent else ""
 
 
-def process(pid, parent, tool, cwd, terminal, age, sandboxed=False, where="", how="interactive", cpu=0.0, rss=0, above=(), parents=(), named=""):
+def told(tool, argv):
+    """The model and effort the command line asks for."""
+    agent = agents.get(tool)
+    return agent.told(argv[1:]) if agent else {}
+
+
+def process(pid, parent, tool, cwd, terminal, age, sandboxed=False, where="", how="interactive", cpu=0.0, rss=0, above=(), parents=(), named="", told=None):
     return dict(pid=pid, parent=parent, provider=tool, cwd=cwd, terminal=terminal, age=age, sandboxed=sandboxed,
-                where=where, mode=how, cpu=round(cpu, 1), rss=rss, active=cpu >= ACTIVE_CPU, above=list(above), parents=list(parents), named=named)
+                where=where, mode=how, cpu=round(cpu, 1), rss=rss, active=cpu >= ACTIVE_CPU, above=list(above), parents=list(parents), named=named, told=told or {})
 
 
 def ancestors(procs, pid, wanted=None):
@@ -118,7 +124,7 @@ def linux(root=Path("/proc")):
                 terminal = ""
             agents.append(dict(pid=pid, parent=ppid, tool=tool, cwd=os.readlink(entry / "cwd"),
                                terminal=terminal if terminal.startswith("/dev/pts/") else "",
-                               age=max(0, int(uptime - int(stat[19]) / ticks)), mode=mode(tool, args), named=named(tool, args),
+                               age=max(0, int(uptime - int(stat[19]) / ticks)), mode=mode(tool, args), named=named(tool, args), told=told(tool, args),
                                rss=int(stat[21]) * page,
                                sandboxed=bool(own) and namespace(entry / "ns/mnt") not in (None, own)))
         except (OSError, ValueError, IndexError):
@@ -159,7 +165,7 @@ def linux(root=Path("/proc")):
         _samples[pid] = (start, total, now)
         rows.append(process(pid, a["parent"], a["tool"], a["cwd"], a["terminal"], a["age"], a["sandboxed"],
                             linux_host(procs, a["parent"]), a["mode"], usage[pid], a["rss"], ancestors(procs, pid, known),
-                            ancestors(procs, pid), a["named"]))
+                            ancestors(procs, pid), a["named"], a["told"]))
     for gone in set(_samples) - {a["pid"] for a in agents}:
         del _samples[gone]
     return rows
@@ -245,7 +251,7 @@ def mac():
             pass
         cpu = sum(procs[p][2] for p in subtree(children, pid) if p in procs)
         agents.append(process(pid, ppid, tool, "", tty if tty not in ("??", "-") else "", age, False,
-                              mac_host(procs, ppid), mode(tool, args), cpu, rss, named=named(tool, args)))
+                              mac_host(procs, ppid), mode(tool, args), cpu, rss, named=named(tool, args), told=told(tool, args)))
     if agents:
         try:
             listing = output("/usr/sbin/lsof", "-a", "-d", "cwd", "-p", ",".join(str(a["pid"]) for a in agents), "-Fpn")

@@ -103,10 +103,11 @@ def node_of(row, word, now):
     agent, look = agents.get(row["provider"]), conversation.glance(row)
     ref = conversation.ref_of(row)
     names = aliases_of(row, look)
-    about = agent.about(row, ref) if agent else {}
+    about, told = agent.about(row, ref) if agent else {}, row.get("told") or {}
+    asked = agent.model_name(told["model"]) if agent and told.get("model") else ""
     names += [a for a in about.get("aliases", ()) if a not in names]
     return dict(id=names[0], aliases=names, boss=about.get("boss", ""), kind="session", agent=row["provider"], name=about.get("title") or look["title"],
-                role="", task=look["prompt"], note="", model=look["model_name"] or look["model"], effort=look["effort"], state=doing(row, word, now),
+                role="", task=look["prompt"], note="", model=look["model_name"] or look["model"] or asked, effort=look["effort"] or told.get("effort", ""), state=doing(row, word, now),
                 context=look["context"]["percent"], cwd=row["cwd"], where="tmux" if row.get("tmux") else row.get("where") or "", tmux=row.get("tmux") or row.get("pane") or "",
                 pid=row["pid"], mode=row["mode"], sandboxed=row["sandboxed"], started=now - row["age"], ended=0,
                 account=about.get("account") or {}), agent, ref
@@ -154,6 +155,8 @@ def scan(rows, status, now=None):
         del _busy[pid]
     with _lock:
         _local, _scanned = nodes, now
+    if any(agent and agent.asks_limit for _, _, agent, _ in found):
+        limits.own()
     follow(now)
     return nodes
 

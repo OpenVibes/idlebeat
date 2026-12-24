@@ -6,6 +6,7 @@ import unittest
 import urllib.error
 from unittest.mock import patch
 
+import agents
 import crew
 import discovery
 import events
@@ -310,6 +311,26 @@ class LimitsTest(CrewCase):
         # A window whose reset has passed is full again.
         self.assertEqual(limits.of(dict(agent="codex", device="b", account={}), devices)[1]["left"], 100)
         self.assertEqual(limits.of(dict(agent="agy", device="b", account={}), devices)[0]["label"], "b@example.com")
+
+    def test_what_a_command_line_says(self):
+        codex, agy, claude = (agents.get(i) for i in ("codex", "agy", "claude"))
+        line = ["-c", 'sandbox_mode="danger-full-access"', "exec", "-m", "gpt-6.3-astra", "-"]
+        self.assertEqual((codex.mode(line), codex.told(line)["model"]), ("headless", "gpt-6.3-astra"))
+        self.assertEqual((codex.mode(["-c", "exec"]), codex.mode(["resume", "--last"])), ("interactive", "interactive"))
+        self.assertEqual(agy.told(["--model", "gemini-4-neon-xhigh", "-p", "hi"]), dict(model="gemini-4-neon", effort="xhigh"))
+        self.assertEqual(claude.told(["-p", "--model=claude-opus-5-6", "--effort", "high"]), dict(model="claude-opus-5-6", effort="high"))
+        self.assertEqual(claude.told(["--model"]), {})
+
+    def test_antigravity_is_asked_for_its_limit_by_the_service_only(self):
+        agy = agents.get("agy")
+        said = dict(command=dict(data=dict(groups=[dict(name="Other models", buckets=[]), dict(name="Gemini Models", buckets=[
+            dict(window="weekly", remaining_fraction=0.68, reset_time="2030-01-02T00:00:00Z"), dict(window="5h", remaining_fraction=0.99, reset_time=None),
+            dict(window="5h", remaining_fraction=0.1, disabled=True)])])))
+        windows = agy._windows(said)
+        self.assertEqual([(w["title"], round(w["used"]), w["resets_at"] > 0) for w in windows], [("Week", 32, True), ("5 hours", 1, False)])
+        with patch.object(agy, "which", return_value="/x/agy"), patch.object(agy, "_ask") as ask:
+            self.assertIsNone(agy.limits())
+            ask.assert_not_called()
 
 
 if __name__ == "__main__":

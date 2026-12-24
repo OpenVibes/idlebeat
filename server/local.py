@@ -81,8 +81,10 @@ def whoami():
 
 def main():
     os.environ["PATH"] = shell_path()
+    import agents
     import api
     import terminal
+    agents.base.asking = True
     api.sessions = terminal
     lock = threading.Lock()
     out, sys.stdout = sys.stdout, sys.stderr   # only answers go to stdout

@@ -60,7 +60,7 @@ def dashboard(account):
         if not operator:   # viewers see which model runs, not what was said
             look.update(prompt="", title="", key="", session="")
         row.update(look)
-        for private in ("resumed", "first", "asked", "above", "parents", "named", "pane"):
+        for private in ("resumed", "first", "asked", "above", "parents", "named", "told", "pane"):
             row.pop(private, None)
         a = about.get(row["provider"], {})
         row["can_switch"] = bool(row["managed"] and a.get("switch"))

@@ -22,6 +22,8 @@ import transcript
 INTERPRETERS = re.compile(r"^(node|nodejs|bun|deno|python[\d.]*)$")
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
 OWN_RUNS = "Summarise a coding session so that another coding agent"   # how a compaction's own prompt starts
+asking = False           # True in the running service: only there may a CLI be started just to ask it something
+MODEL_WORD = re.compile(r"^[A-Za-z0-9][\w.:/\[\]-]{0,79}$")
 SESSION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{5,79}$")
 
 
@@ -78,10 +80,12 @@ class Agent:
     headless_flags = frozenset()
     headless_commands = frozenset()
     not_sessions = frozenset()   # subcommands that are background services, not sessions
+    value_flags = frozenset({"-m", "--model"})   # options followed by a value, where a subcommand can come after options
     efforts = ()         # effort levels, for models that don't list their own
     can_resume = False   # reopen an ended session with its full context
     can_fork = False     # open a copy of a session with its full context
     can_summarise = False   # can run once, headless, to compact another session
+    asks_limit = False   # its limit isn't in its files: it is asked while one of its sessions runs
     slow_models = False  # asking for the models starts the CLI: do it in the background
     compact_command = "" # typed into a running session to compact it in place
     compact_notes = False   # ... and it takes a word on what to keep
@@ -106,9 +110,27 @@ class Agent:
         """The conversation a command line names, '' when it names none."""
         return ""
 
+    def told(self, args):
+        """The model and effort the command line asks for: a dict with only what it says."""
+        out = {}
+        for i, a in enumerate(args):
+            name, _, value = a.partition("=")
+            word = {"--model": "model", "-m": "model", "--effort": "effort"}.get(name)
+            value = value or (args[i + 1] if a == name and i + 1 < len(args) else "")
+            if word and word not in out and MODEL_WORD.match(value):
+                out[word] = value
+        return out
+
+    def subcommand(self, args):
+        """The first word that isn't an option: codex -c key=value exec -> exec."""
+        i = 0
+        while i < len(args) and args[i].startswith("-"):
+            i += 2 if args[i] in self.value_flags else 1
+        return args[i] if i < len(args) else ""
+
     def mode(self, args):
         """'headless' for one-shot runs, 'ide' for editor integrations, else 'interactive'. Only flags are looked at."""
-        if args and args[0] in self.headless_commands:
+        if self.headless_commands and self.subcommand(args) in self.headless_commands:
             return "headless"
         flags = set(args)
         if flags & self.headless_flags:

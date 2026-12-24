@@ -199,6 +199,7 @@ def main():
         addr = output("tailscale", "ip", "-4")
         if ipaddress.ip_address(addr) not in ipaddress.ip_network("100.64.0.0/10"):
             cli.error("Tailscale IPv4 address unavailable")
+        agents.base.asking = True
         threading.Thread(target=watch, daemon=True).start()
         threading.Thread(target=agents.catalog, daemon=True).start()   # ask the slow CLIs for their models now
         ThreadingHTTPServer((addr, args.port), api.Handler).serve_forever()

@@ -8,15 +8,19 @@ import os
 import re
 import sqlite3
 import subprocess
+import threading
 import time
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+import state
 import transcript
+from agents import base
 from agents.base import Agent, Past, Ref, SESSION_ID, model, read_json, sorted_efforts
 from transcript import Log, clean_prompt, clip, iso, one_line, tool_line
 
 PROMPT, REPLY, COMPACTED = 14, 15, 23   # step types
+ASK = 15 * 60           # how often `agy usage` is asked: it takes seconds, and no tokens
 LEVEL = re.compile(r"^(.+)-(low|medium|high|xhigh|max)$")
 
 
@@ -79,13 +83,14 @@ class Agy(Agent):
     name, short, vendor, color = "Antigravity", "agy", "Google", "#b99cff"
     headless_flags = frozenset({"-p", "--print"})
     efforts = ("low", "medium", "high", "xhigh")
-    can_resume = can_summarise = slow_models = True
+    can_resume = can_summarise = slow_models = asks_limit = True
     not_sessions = frozenset({"models", "usage"})   # asked now and then by Idlebeat and by Juice
     compact_command = "/compact"
 
     def __init__(self):
         self._usage, self._prompts = transcript.ByFile(), transcript.ByFile()
         self._last_models = []
+        self._asked = 0.0
 
     def owns(self, executable, argv):
         if any(a == "--hub" or a.startswith("--hub-") for a in argv[1:]):
@@ -150,6 +155,54 @@ class Agy(Agent):
     def model_name(self, ident):
         found = next((m["name"] for m in self._last_models if m["id"] == ident), "")
         return found or re.sub(r"(?<=\d) (?=\d$)", ".", (ident or "").replace("-", " ").title())
+
+    def told(self, args):
+        """gemini-4-neon-xhigh is the model gemini-4-neon at xhigh."""
+        out = super().told(args)
+        level = LEVEL.match(out.get("model", ""))
+        return dict(model=level.group(1), effort=level.group(2)) if level else out
+
+    # ------------------------------------------------------------ whose limit
+
+    def limits(self):
+        """agy writes its limits nowhere, so it is asked now and then, by the service only (it would outlive a command in a shell)."""
+        if base.asking and time.time() - self._asked > ASK and self.which():
+            self._asked = time.time()
+            threading.Thread(target=self._ask, daemon=True).start()
+        try:
+            return json.loads(state.setting("agy_usage")) or None
+        except ValueError:
+            return None
+
+    def _ask(self):
+        try:
+            run = subprocess.run(self.program() + ["usage", "--json"], capture_output=True, text=True, timeout=60, cwd=str(self._anywhere()))
+            windows = self._windows(json.loads(run.stdout))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as e:
+            print("agy usage: %s" % type(e).__name__)
+            return
+        if windows:
+            state.setting("agy_usage", json.dumps(dict(account=self._email(), plan="", at=time.time(), windows=windows)))
+
+    @staticmethod
+    def _windows(said):
+        """Gemini's own models share one limit; the others it offers have another."""
+        groups = said["command"]["data"]["groups"]
+        group = next((g for g in groups if "gemini" in str(g.get("name") or g.get("display_name")).lower()), groups[0])
+        out = []
+        for b in group["buckets"]:
+            title, minutes = {"weekly": ("Week", 10080), "5h": ("5 hours", 300)}.get(b.get("window"), (str(b.get("window") or "Limit"), 0))
+            if not b.get("disabled") and isinstance(b.get("remaining_fraction"), (int, float)):
+                out.append(dict(title=title, minutes=minutes, used=100 - 100 * b["remaining_fraction"], resets_at=iso(b.get("reset_time")) or 0))
+        return out
+
+    def _email(self):
+        """The account it signed in with, from the newest log that says so."""
+        for log in sorted((self.folder() / "log").glob("*.log"), key=lambda f: f.name, reverse=True)[:5]:
+            found = re.findall(r"applyAuthResult: email=([^\s,]+@[^\s,]+)", log.read_text(errors="replace"))
+            if found:
+                return found[-1]
+        return ""
 
     # ------------------------------------------------------------ sessions
 
