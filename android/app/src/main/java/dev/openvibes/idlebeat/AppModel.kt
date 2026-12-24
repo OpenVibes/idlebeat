@@ -30,6 +30,9 @@ sealed class Sheet {
     data class CarryOn(val server: String, val ref: Ref, val other: Boolean = false, val note: String = "") : Sheet()
     data class SwitchModel(val server: String, val pid: Int) : Sheet()
     data class Compact(val server: String, val ref: Ref) : Sheet()
+    /** One agent of the hierarchy. */
+    data class Member(val server: String, val id: String) : Sheet()
+    data class Juice(val server: String) : Sheet()
     data class EditAgent(val server: String, val spec: Spec, val editing: String = "") : Sheet()
 }
 
@@ -53,7 +56,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Conversations that were opened, and the earlier sessions they may belong to. */
     val convos = mutableStateMapOf<Pair<String, Ref>, Conversation>()
     val pasts = mutableStateMapOf<Pair<String, Ref>, Past>()
-    /** Running (0) or earlier (1) sessions on a server's board. */
+    /** The hierarchy each server knows, why it couldn't be read, and the teams that are folded away. */
+    val crews = mutableStateMapOf<String, Crew>()
+    val crewErrors = mutableStateMapOf<String, String>()
+    var folded by mutableStateOf(emptySet<String>())
+    /** Running sessions (0), earlier ones (1) or the hierarchy (2) on a server's board. */
     val views = mutableStateMapOf<String, Int>()
     private val histories = HashMap<String, HistoryState>()
     private val watched = HashMap<String, MutableSet<String>>()   // jobs seen running, so their end can be told
@@ -128,6 +135,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             null
         }
+    }
+
+    suspend fun loadCrew(server: String) {
+        val api = api(server) ?: return
+        try {
+            crews[server] = api.crew()
+            crewErrors.remove(server)
+        } catch (e: ApiException) {
+            if (e.code == 404) crewErrors[server] = "This server runs an older Idlebeat. Update it to see the hierarchy."
+            else if (server !in errors) crewErrors[server] = e.message ?: "Something went wrong"
+        }
+    }
+
+    /** Change something in the hierarchy, then show it. */
+    suspend fun change(server: String, what: suspend (Api) -> Unit) {
+        try { what(api(server) ?: return) } catch (e: ApiException) { say(e.message ?: "That didn't work") }
+        loadCrew(server)
     }
 
     // ------------------------------------------------------------------ sessions

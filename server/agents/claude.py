@@ -3,6 +3,9 @@
   ~/.claude/sessions/<pid>.json               the running sessions: id, busy / idle / waiting
   ~/.claude/projects/<folder>/<id>.jsonl      every conversation, one record per line
   ~/.claude/projects/<folder>/<id>/subagents/ its subagents' transcripts
+  ~/.claude.json                              whose account it is signed in with, and its last usage answer
+
+On a Mac, the Claude app keeps a file about each of its own sessions: its title, its account, and the session it was started from.
 """
 import re
 import sys
@@ -26,6 +29,8 @@ class Claude(Agent):
 
     def __init__(self):
         self._prompts, self._usage, self._past = transcript.ByFile(), transcript.ByFile(), transcript.ByFile()
+        self._metas, self._app, self._config = transcript.ByFile(), transcript.ByFile(), transcript.ByFile()
+        self._was = {}       # (pid, start) -> the session it was last seen in
 
     def owns(self, executable, argv):
         name = executable.rsplit("/", 1)[-1].lower()
@@ -87,7 +92,10 @@ class Claude(Agent):
     # ------------------------------------------------------------ sessions
 
     def state(self, row):
-        """~/.claude/sessions/<pid>.json of this process: session id, status, name."""
+        """~/.claude/sessions/<pid>.json of this process: session id, status, name.
+
+        In sandboxes with their own process numbers, every session writes the same <pid>.json, and the first one to exit removes it.
+        So the file may be another session's: then None, and `session_of` knows what it said before."""
         folder = transcript.home() / ".claude/sessions"
         start = transcript.proc_start(row["pid"]) if sys.platform.startswith("linux") else None
         try:
@@ -99,10 +107,29 @@ class Claude(Agent):
             if not isinstance(s, dict) or not s.get("sessionId"):
                 continue
             if start and s.get("procStart") == start:
+                if len(self._was) > 500:
+                    self._was.clear()
+                self._was[row["pid"], start] = s["sessionId"]
                 return s
             if not start and s.get("pid") == row["pid"]:
                 return s
         return None
+
+    def session_of(self, row, state):
+        """The session of a running process: what its file says, or said, or what its command line names."""
+        if state:
+            return state["sessionId"]
+        start = transcript.proc_start(row["pid"]) if sys.platform.startswith("linux") else None
+        return self._was.get((row["pid"], start), "") or row.get("named") or ""
+
+    def named(self, args):
+        """--session-id <id> or --resume <id>. A fork gets an id of its own, so there --resume says nothing."""
+        for flag in ("--session-id",) if "--fork-session" in args else ("--session-id", "--resume", "-r"):
+            for i, a in enumerate(args):
+                value = args[i + 1] if a == flag and i + 1 < len(args) else a[len(flag) + 1:] if a.startswith(flag + "=") else ""
+                if SESSION_ID.match(value):
+                    return value
+        return ""
 
     def status(self, row):
         return (self.state(row) or {}).get("status") or None
@@ -125,24 +152,30 @@ class Claude(Agent):
     def locate(self, row):
         state = self.state(row)
         ref = Ref(self.id, cwd=row.get("cwd") or "", status=(state or {}).get("status", ""), title=(state or {}).get("name", ""))
-        if state:
-            ref.session = state["sessionId"]
-            ref.path = next(self.projects().glob("*/" + state["sessionId"] + ".jsonl"), None)
+        ref.session = self.session_of(row, state)
+        if ref.session:
+            ref.path = next(self.projects().glob("*/" + ref.session + ".jsonl"), None)
             if ref.path:
                 try:
                     past = self._past.get(ref.path, lambda: self._read_past(ref.path))
                     ref.title = past.title if past and past.title else ref.title   # its own name is only the folder's and two letters
                 except OSError:
                     pass
-                return ref
-        # Older Claude Code, or no state file: the newest transcript of this folder written since the process started.
+            return ref
+        # Older Claude Code, or no state file: a transcript of this folder written since the process started. A one-shot run
+        # writes one of its own right away; for the others it is the newest one that isn't a one-shot run's.
         folder = self.projects() / re.sub(r"[^A-Za-z0-9]", "-", row.get("cwd") or "")
         try:
-            files = [f for f in folder.glob("*.jsonl") if f.stat().st_mtime >= transcript.started_at(row) - 5]
+            since, oneshot, found = transcript.started_at(row), row.get("mode") == "headless", []
+            for f in folder.glob("*.jsonl"):
+                if f.stat().st_mtime >= since - 5:
+                    past = self._past.get(f, lambda: self._read_past(f))
+                    if not past or past.headless == oneshot:
+                        found.append((-abs((past.created if past else 0) - since) if oneshot else f.stat().st_mtime, f))
         except OSError:
-            files = []
-        if files and not state:
-            ref.path = max(files, key=lambda f: f.stat().st_mtime)
+            found = []
+        if found:
+            ref.path = max(found)[1]
             ref.session = ref.path.stem
         return ref
 
@@ -315,6 +348,80 @@ class Claude(Agent):
             if not meta.get("finished") and work.exists() and time.time() - work.stat().st_mtime < QUIET:
                 count += 1
         return count
+
+    def subagents(self, ref):
+        folder, out = ref.path.with_suffix("") / "subagents" if ref.path else None, []
+        for meta_file in folder.glob("agent-*.meta.json") if folder else []:
+            try:
+                meta = self._metas.get(meta_file, lambda: read_json(meta_file) or {})
+                last, began = meta_file.with_name(meta_file.name.replace(".meta.json", ".jsonl")).stat().st_mtime, meta_file.stat()
+            except OSError:
+                continue
+            status = "done" if meta.get("finished") else "running" if time.time() - last < QUIET else "stalled"
+            out.append(dict(id=meta_file.name[len("agent-"):-len(".meta.json")], description=meta.get("description") or "Subagent", model=meta.get("model") or "",
+                            status=status, last=last, started=getattr(began, "st_birthtime", began.st_mtime)))
+        return out
+
+    # ------------------------------------------------------------ whose it is
+
+    def _settings(self):
+        """The few things ~/.claude.json says about the account. The file is big and changes all the time."""
+        def read():
+            whole = read_json(transcript.home() / ".claude.json")
+            whole = whole if isinstance(whole, dict) else {}
+            return {k: whole[k] for k in ("oauthAccount", "cachedUsageUtilization") if isinstance(whole.get(k), dict)}
+        try:
+            return self._config.get(transcript.home() / ".claude.json", read)
+        except OSError:
+            return {}
+
+    def _signed_in(self):
+        who = self._settings().get("oauthAccount") or {}
+        plan = str(who.get("organizationType") or "").replace("claude_", "").replace("_", " ").strip().capitalize()
+        return dict(id=str(who.get("accountUuid") or ""), label=str(who.get("emailAddress") or ""), plan=plan)
+
+    def accounts(self):
+        who = self._signed_in()
+        return {who["id"]: who["label"]} if who["id"] and who["label"] else {}
+
+    def _app_sessions(self):
+        """The Claude app's sessions, by the conversation they are in."""
+        out = {}
+        for f in (transcript.home() / "Library/Application Support/Claude/claude-code-sessions").glob("*/*/local_*.json"):
+            def read():
+                whole = read_json(f)
+                whole = whole if isinstance(whole, dict) else {}
+                origin = whole.get("spawnedFrom") if isinstance(whole.get("spawnedFrom"), dict) else {}
+                handed = bool(origin.get("sessionId")) and not origin.get("userFork") and not origin.get("btw")   # the user's own copies aren't anyone's work
+                return dict(session=whole.get("cliSessionId") or "", name="desktop:" + f.stem, title=str(whole.get("title") or ""),
+                            boss="desktop:" + str(origin["sessionId"]) if handed else "", account=f.parent.parent.name)
+            try:
+                found = self._app.get(f, read)
+            except OSError:
+                continue
+            if found["session"]:
+                out[found["session"]] = found
+        return out
+
+    def about(self, row, ref):
+        mine = self._signed_in()
+        found = self._app_sessions().get(ref.session) if ref and ref.session and sys.platform == "darwin" else None
+        if not found:
+            return dict(account=mine)
+        account = mine if found["account"] == mine["id"] else dict(id=found["account"], label="", plan="")
+        return dict(title=found["title"], boss=found["boss"], aliases=[found["name"]], account=account)
+
+    def limits(self):
+        kept = self._settings().get("cachedUsageUtilization") or {}
+        used, who, windows = kept.get("utilization"), self._signed_in(), []
+        if not isinstance(used, dict) or (kept.get("accountUuid") or who["id"]) != who["id"]:
+            return None
+        for key, title, minutes in (("five_hour", "5 hours", 300), ("seven_day", "Week", 10080), ("seven_day_opus", "Week, Opus", 10080),
+                                    ("seven_day_sonnet", "Week, Sonnet", 10080)):
+            w = used.get(key)
+            if isinstance(w, dict) and isinstance(w.get("utilization"), (int, float)):
+                windows.append(dict(title=title, minutes=minutes, used=w["utilization"], resets_at=iso(w.get("resets_at")) or 0))
+        return dict(account=who["label"], plan=who["plan"], at=(kept.get("fetchedAtMs") or 0) / 1000, windows=windows) if windows else None
 
     def last_prompt(self, ref):
         return self._prompts.get(ref.path, lambda: self._last_prompt(ref.path)) if ref.path else ""

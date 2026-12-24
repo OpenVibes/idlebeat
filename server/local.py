@@ -3,6 +3,8 @@
 
 One request per line, {"id": 1, "path": "/api/history?q=x", "body": null}, and one answer per line,
 {"id": 1, "status": 200, "data": ...}. It ends when its stdin closes.
+
+`local.py whoami` prints which agent ran it (see crew.py).
 """
 import json
 import os
@@ -70,6 +72,13 @@ def answer(api, path, body):
         return 500, "Something went wrong on this Mac: " + str(e)[:200]
 
 
+def whoami():
+    """The agent that ran this command, as a link for the hierarchy: for scripts that start agents on other computers."""
+    import crew
+    import terminal
+    print(crew.whoami(terminal.rows()))
+
+
 def main():
     os.environ["PATH"] = shell_path()
     import api
@@ -94,4 +103,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    whoami() if sys.argv[1:] == ["whoami"] else main()

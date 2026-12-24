@@ -48,6 +48,24 @@ enum Keys {
     }
 }
 
+/// The servers whose hierarchy shows what runs on this Mac. The helper sends it while the app is open (server/share.py).
+enum Sharing {
+    static let setting = "shareWith"
+    static var servers: [String] { UserDefaults.standard.stringArray(forKey: setting) ?? [] }
+    static func on(_ server: String) -> Bool { servers.contains(server) }
+    static func set(_ server: String, _ on: Bool) {
+        UserDefaults.standard.set(servers.filter { $0 != server } + (on ? [server] : []), forKey: setting)
+        begin()
+    }
+    static var message: [String: Any] {
+        ["path": "/api/crew/share", "body": ["servers": servers.compactMap { url in Keys.get(url).map { ["url": url, "key": $0] } }]]
+    }
+    static func begin() {
+        guard let data = try? JSONSerialization.data(withJSONObject: message) else { return }
+        Helper.shared.ask(String(decoding: data, as: UTF8.self)) { _, _ in }
+    }
+}
+
 /// The bundled helper, server/local.py: the server's API for this Mac. One process, kept running while the app is
 /// open; a JSON line for each request and each answer.
 final class Helper {
@@ -98,6 +116,10 @@ final class Helper {
         process = helper
         input = requests.fileHandleForWriting
         buffer = Data()
+        // A new helper knows nothing: tell it first where this Mac is shown.
+        if !Sharing.servers.isEmpty, let data = try? JSONSerialization.data(withJSONObject: Sharing.message.merging(["id": 0]) { old, _ in old }) {
+            try? input?.write(contentsOf: data + Data([10]))
+        }
     }
 
     private func received(_ bytes: Data) {
@@ -137,12 +159,29 @@ struct Dashboard: NSViewRepresentable {
             return u.host == server.host && u.port == server.port && u.scheme == server.scheme
         }
 
+        /// The page only asks: what this Mac sends anywhere is decided in a window of the app itself.
+        func askToShare(_ server: String) -> Bool {
+            let on = Sharing.on(server), alert = NSAlert()
+            alert.messageText = on ? "Stop showing this Mac there?" : "Show this Mac in that server’s hierarchy?"
+            alert.informativeText = on ? "The server no longer hears which agents run on this Mac."
+                : "While Idlebeat is open, the server hears which agents run on this Mac: their titles, newest prompt, folder, model, account and state. Never their conversations."
+            alert.addButton(withTitle: on ? "Stop showing" : "Show this Mac")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return on }
+            Sharing.set(server, !on)
+            return !on
+        }
+
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                    replyHandler: @escaping (Any?, String?) -> Void) {
             if message.name == "account" {
                 guard fromServer(message), let server else { replyHandler(nil, "Not allowed"); return }
                 Keys.set(server.absoluteString, (message.body as? String).flatMap { $0.isEmpty ? nil : $0 })
                 replyHandler(true, nil); return
+            }
+            if message.name == "share" {
+                guard fromServer(message), let server else { replyHandler(nil, "Not allowed"); return }
+                replyHandler(askToShare(server.absoluteString), nil); return
             }
             if message.name == "copy", let text = message.body as? String, message.frameInfo.isMainFrame {
                 NSPasteboard.general.clearContents()
@@ -210,7 +249,7 @@ struct Dashboard: NSViewRepresentable {
                 ucc.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: name)
             }
         } else if let server {
-            for name in ["account", "copy"] {
+            for name in ["account", "copy", "share"] {
                 ucc.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: name)
             }
             // Give the page the key saved for this server, so it never asks again after the first sign-in.
@@ -291,9 +330,13 @@ struct Home: View {
                         } } icon: { Image(systemName: "server.rack") }
                         .tag(s.url).help(s.url)
                         .contextMenu {
+                            Toggle("Show this Mac in its hierarchy", isOn: Binding(get: { Sharing.on(s.url) }, set: { Sharing.set(s.url, $0) }))
+                                .disabled(Keys.get(s.url) == nil)
+                            Divider()
                             Button("Forget saved key") { Keys.set(s.url, nil); generation = UUID() }
                             Button("Remove server", role: .destructive) {
                                 if selected == s.url { selected = "local" }
+                                Sharing.set(s.url, false)
                                 Keys.set(s.url, nil)
                                 store.servers.removeAll { $0.url == s.url }
                             }
@@ -330,6 +373,7 @@ struct Home: View {
         }
         .onAppear {
             if selected != "local" && current == nil { selected = "local" }
+            if snapshot == nil, !Sharing.servers.isEmpty { Sharing.begin() }
         }
         .sheet(isPresented: $adding) {
             VStack(alignment: .leading, spacing: 14) {

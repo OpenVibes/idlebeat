@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.openvibes.idlebeat.AppModel
 import dev.openvibes.idlebeat.BuildConfig
+import dev.openvibes.idlebeat.CH_DOWN
 import dev.openvibes.idlebeat.CH_FILES
 import dev.openvibes.idlebeat.CH_FINISHED
 import dev.openvibes.idlebeat.CH_LIMIT
@@ -303,6 +304,7 @@ fun SettingsScreen(model: AppModel) {
                 Toggle("Agent needs you", "Claude Code asks for permission or an answer.", store.notify(CH_WAITING)) { store.setNotify(CH_WAITING, it); tick++ }
                 Toggle("Usage limits", "A session stopped at its limit, with a shortcut to continue it in another agent.",
                     store.notify(CH_LIMIT)) { store.setNotify(CH_LIMIT, it); tick++ }
+                Toggle("Agent went down", "An agent of the hierarchy stopped before its work was done.", store.notify(CH_DOWN)) { store.setNotify(CH_DOWN, it); tick++ }
                 Toggle("Files and notes", "Something your agents sent you.", store.notify(CH_FILES)) { store.setNotify(CH_FILES, it); tick++ }
                 Toggle("Sessions started and ended", "Every agent that starts or exits. Quiet notifications.",
                     store.notify(CH_SESSIONS)) { store.setNotify(CH_SESSIONS, it); tick++ }

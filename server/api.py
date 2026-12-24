@@ -19,16 +19,19 @@ from pathlib import Path
 import agents
 import compact
 import conversation
+import crew
 import events
 import history
 import inbox
 import launch
+import limits
 import places
 import sessions
+import share
 import state
 from launch import Refused
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 WEB = Path(__file__).resolve().parents[1] / "web"
 KINDS = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
 ASSETS = {"/" + p.name: (p.name, KINDS[p.suffix]) for p in WEB.iterdir() if p.suffix in KINDS}
@@ -57,7 +60,7 @@ def dashboard(account):
         if not operator:   # viewers see which model runs, not what was said
             look.update(prompt="", title="", key="", session="")
         row.update(look)
-        for private in ("resumed", "first", "asked"):
+        for private in ("resumed", "first", "asked", "above", "parents", "named", "pane"):
             row.pop(private, None)
         a = about.get(row["provider"], {})
         row["can_switch"] = bool(row["managed"] and a.get("switch"))
@@ -234,12 +237,50 @@ def post_agents_refresh(data):
     return get_agents(dict(wait="1"))
 
 
+# ---------------------------------------------------------------- the hierarchy
+
+def look_around(most=4):
+    """A Mac has no service watching: scan when somebody looks. The server's own watcher does it every few seconds."""
+    if time.time() - crew.scanned() > (most if sessions.LOCAL else 30):
+        crew.scan(sessions.rows(), sessions.status)
+
+
+def get_crew(q):
+    look_around()
+    return dict(crew.tree(), sharing=share.about())
+
+
+def _text(data, key):
+    return data[key] if isinstance(data.get(key), str) else ""
+
+
+def post_crew_add(data):
+    boss = data.get("boss") if isinstance(data.get("boss"), str) else None
+    return crew.add(_text(data, "ref"), boss, _text(data, "name"), _text(data, "role"), _text(data, "task"), data.get("job") is True)
+
+
+def post_crew_share(data):
+    if not sessions.LOCAL or not isinstance(data.get("servers"), list):
+        raise Refused(400, "Only the Mac app shows its computer on a server")
+    return share.to(data["servers"], lambda: look_around(share.EVERY - 2))
+
+
+POST_CREW = {"/api/crew/report": crew.received, "/api/crew/add": post_crew_add, "/api/crew/share": post_crew_share,
+             "/api/crew/move": lambda d: crew.move(_text(d, "ref"), _text(d, "boss")),
+             "/api/crew/note": lambda d: crew.say(_text(d, "ref"), _text(d, "note")),
+             "/api/crew/done": lambda d: crew.done(_text(d, "ref"), d.get("ok") is not False, _text(d, "note")),
+             "/api/crew/forget": lambda d: crew.forget([_text(d, "ref")], d.get("finished") is True),
+             "/api/crew/juice": lambda d: limits.connect(d.get("url"), d.get("key")),
+             "/api/crew/account": lambda d: limits.rename(d.get("id"), d.get("label"))}
+
+
 GET = {"/api/agents": get_agents, "/api/history": get_history, "/api/conversation": get_conversation, "/api/screen": get_screen,
-       "/api/export": get_export, "/api/inbox": lambda q: dict(items=inbox.items()), "/api/jobs": lambda q: dict(jobs=compact.jobs())}
+       "/api/export": get_export, "/api/inbox": lambda q: dict(items=inbox.items()), "/api/jobs": lambda q: dict(jobs=compact.jobs()),
+       "/api/crew": get_crew}
 POST = {"/api/start": post_start, "/api/handoff": post_handoff, "/api/stop": post_stop, "/api/switch": post_switch,
         "/api/compact": post_compact, "/api/send": post_send, "/api/keys": post_keys, "/api/inbox/seen": post_seen,
         "/api/inbox/delete": post_delete, "/api/agents/save": post_agent_save, "/api/agents/delete": post_agent_delete,
-        "/api/agents/refresh": post_agents_refresh}
+        "/api/agents/refresh": post_agents_refresh, **POST_CREW}
 
 
 # ---------------------------------------------------------------- HTTP

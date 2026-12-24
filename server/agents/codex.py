@@ -23,7 +23,7 @@ class Codex(Agent):
     compact_command = "/compact"
 
     def __init__(self):
-        self._usage, self._past, self._prompts = transcript.ByFile(), transcript.ByFile(), transcript.ByFile()
+        self._usage, self._past, self._prompts, self._told = transcript.ByFile(), transcript.ByFile(), transcript.ByFile(), transcript.ByFile()
 
     def argv(self, prompt="", resume="", fork=False, model="", effort=""):
         # Its "update available" menu would swallow the first message, with Update as the answer to Enter.
@@ -220,6 +220,34 @@ class Codex(Agent):
 
     def usage(self, ref):
         return self._usage.get(ref.path, lambda: self._read_usage(ref.path)) if ref.path else {}
+
+    def limits(self):
+        """Codex writes the limits it was told about into its sessions: the newest one that has them."""
+        try:
+            recent = sorted(self.files(), key=lambda f: f.stat().st_mtime, reverse=True)[:4]
+        except OSError:
+            return None
+        for path in recent:
+            found = self._told.get(path, lambda: self._read_limits(path))
+            if found:
+                return found
+        return None
+
+    def _read_limits(self, path):
+        for d in transcript.reverse_records(path, 1 << 20):
+            told = (d.get("payload") or {}).get("rate_limits") if isinstance(d.get("payload"), dict) else None
+            if not isinstance(told, dict):
+                continue
+            windows = []
+            for key in ("primary", "secondary"):
+                w = told.get(key)
+                if isinstance(w, dict) and isinstance(w.get("used_percent"), (int, float)):
+                    minutes = int(w.get("window_minutes") or 0)
+                    title = {300: "5 hours", 1440: "Day", 10080: "Week"}.get(minutes) or ("%d hours" % (minutes // 60) if minutes >= 60 else "Limit")
+                    windows.append(dict(title=title, minutes=minutes, used=w["used_percent"], resets_at=w.get("resets_at") or 0))
+            if windows:
+                return dict(account="", plan=str(told.get("plan_type") or "").capitalize(), at=iso(d.get("timestamp")) or 0, windows=windows)
+        return None
 
     def _read_usage(self, path):
         out = dict(used=0, window=0, model="", effort="")

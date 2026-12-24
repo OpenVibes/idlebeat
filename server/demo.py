@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import agents
 import events
+import limits
 from agents import custom
 from api import ASSETS, VERSION, WEB
 
@@ -487,6 +488,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, history(q))
         if path == "/api/jobs":
             return self.reply(200, dict(jobs=_jobs))
+        if path == "/api/crew":
+            with _lock:
+                return self.reply(200, hierarchy())
         pid = int(q.get("pid", "0") or 0)
         if path == "/api/conversation":
             with _lock:
@@ -521,6 +525,8 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     name = begin(data["provider"], cwd, "Read .idlebeat/handoff-demo.md and carry on with the user's last request.", *options, 9000, convo["title"])
                 return self.reply(200, dict(ok=True, name=name, cwd=cwd))
+            if self.path.startswith("/api/crew/"):
+                return self.reply(200, crew_change(self.path.rsplit("/", 1)[1], data))
             row = by_pid(data.get("pid"))
             if self.path in ("/api/compact", "/api/switch"):
                 if not row:
@@ -571,6 +577,78 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(400, "Invalid request")
 
 
+# ---------------------------------------------------------------- the hierarchy
+
+LAPTOP, SERVER = "aaaa0001", "aaaa0002"
+YOU, STUDIO = dict(id="acc-maya", label="maya@example.com", plan="Max"), dict(id="", label="studio@example.com", plan="Plus")
+
+
+def pot(agent_, account, plan, *windows):
+    return dict(agent=agent_, account=account, plan=plan, at=time.time() - 40, source="juice", error="",
+                windows=[dict(title=t, minutes=m, left=left, resets_at=time.time() + 60 * back) for t, m, left, back in windows])
+
+
+def pots():
+    return {LAPTOP: [pot("claude", "maya@example.com", "Max", ("5 hours", 300, 64, 131), ("Week", 10080, 71, 4000)),
+                     pot("codex", "studio@example.com", "Plus", ("Week", 10080, 88, 7000))],
+            SERVER: [pot("claude", "maya@example.com", "Max", ("5 hours", 300, 64, 131), ("Week", 10080, 71, 4000)),
+                     pot("codex", "studio@example.com", "Plus", ("5 hours", 300, 0, 42), ("Week", 10080, 34, 7000)),
+                     pot("agy", "maya@example.com", "Pro", ("Week", 10080, 17, 2900))]}
+
+
+def member(ident, boss, agent_, name, state, model_, effort, device, where, minutes, **more):
+    who = STUDIO if agent_ == "codex" else dict(YOU, plan="Pro") if agent_ == "agy" else YOU
+    return dict(dict(id=ident, boss=boss, kind="session", agent=agent_, name=name, role="", task="", note="", model=model_, effort=effort, state=state, context=0,
+                     cwd=HOME + "/projects/orbit-api", where=where, tmux="", pid=0, mode="interactive", sandboxed=device == SERVER, started=T0 - minutes * 60, ended=0,
+                     account=who, device=device, job=False, pinned=False), **more)
+
+
+_crew = [
+    member("m", "", "claude", "Ship Orbit 2.0", "working", "Opus 5.6", "high", LAPTOP, "Claude", 96, task="Plan the release, hand out the work, check what comes back"),
+    member("api", "m", "claude", "Rate limiting", "working", "Opus", "high", SERVER, "tmux", 72, tmux="claude-7c21e0", pid=41207, task="60 requests a minute per key, with tests"),
+    member("api/a91f02c", "api", "claude", "Write integration tests for the limiter", "working", "Sonnet 5.5", "", SERVER, "", 6, kind="subagent", pid=41207, sub="a91f02c"),
+    member("api/b17e9d0", "api", "claude", "Audit the auth middleware", "done", "Haiku 5.5", "", SERVER, "", 14, kind="subagent", pid=41207, sub="b17e9d0", ended=T0 - 660),
+    member("db", "m", "codex", "Move the store to Postgres", "idle", "GPT-6.2-Sol", "medium", SERVER, "tmux", 70, tmux="codex-19be44", pid=41388, task="Keep the old file as a fallback for one release"),
+    member("web", "m", "claude", "Web app", "working", "Opus 5.6", "medium", LAPTOP, "Claude", 55, task="The orbit list, the map and the settings page"),
+    member("web1", "web", "agy", "Orbit map", "working", "Gemini 4 Neon", "xhigh", SERVER, "tmux", 31, mode="headless", job=True, note="Panning works; labels next"),
+    member("web2", "web", "agy", "Settings page", "down", "Gemini 4 Neon", "high", SERVER, "tmux", 28, mode="headless", job=True, ended=T0 - 300),
+    member("web3", "web", "claude", "Accessibility review", "waiting", "Sonnet 5.6", "medium", LAPTOP, "Terminal", 12, task="May it install axe-core?"),
+    member("docs", "m", "codex", "API docs", "done", "GPT-6.2-Astra", "high", LAPTOP, "Terminal", 64, mode="headless", job=True, ended=T0 - 1500, note="14 endpoints, examples from the fixtures"),
+    member("tide", "", "opencode", "Tide chart for the harbour", "idle", "Big Pickle", "", SERVER, "tmux", 12, tmux="opencode-e81c07", pid=53377, cwd=HOME + "/projects/tide-tables", account=dict(id="", label="", plan="")),
+    member("own", "", "claude", "Tidy the reading list", "idle", "Haiku 5.5", "", LAPTOP, "Claude", 200, account=dict(id="7f3e21", label="", plan=""), cwd=HOME + "/notes"),
+]
+_juice_on = [True]
+
+
+def hierarchy():
+    now, shelf = time.time(), pots()
+    devices = [dict(id=SERVER, name="Tower", os="linux", online=True, seen=now, glasses=shelf[SERVER]), dict(id=LAPTOP, name="Laptop", os="mac", online=True, seen=now, glasses=shelf[LAPTOP])]
+    for d in devices:
+        d["glasses"] = [dict(g, **limits.reading(g)) for g in d["glasses"]]
+    nodes = []
+    for n in _crew:
+        account, limit = limits.of(n, [dict(d, accounts={}) for d in devices])
+        nodes.append(dict(n, account=account, limit=limit, local=n["device"] == SERVER))
+    return dict(now=now, here=SERVER, devices=devices, nodes=nodes, juice=dict(connected=_juice_on[0], url="http://100.64.0.1:8980" if _juice_on[0] else "", error=""), sharing=[])
+
+
+def crew_change(path, data):
+    n = next((n for n in _crew if n["id"] == data.get("ref")), None)
+    if path == "forget":
+        gone = {x["id"] for x in _crew if x is n or (data.get("finished") and x["ended"] and x["kind"] == "session")}
+        _crew[:] = [x for x in _crew if x["id"] not in gone and x["boss"] not in gone]
+    elif path == "move" and n:
+        n["boss"] = data.get("boss") or ""
+    elif path == "account":
+        for x in _crew:
+            if x["account"]["id"] == data.get("id"):
+                x["account"] = dict(x["account"], label=str(data.get("label"))[:120])
+    elif path == "juice":
+        _juice_on[0] = bool(data.get("url"))
+        return dict(ok=True, computers=["Tower", "Laptop"])
+    return dict(ok=True)
+
+
 # What the demo's event feed says, one item every EVENT_EVERY seconds, round and round.
 # IDLEBEAT_DEMO_EVENTS=<seconds> changes the pace; 0 turns the script off (clean screenshots).
 EVENT_EVERY = float(os.environ.get("IDLEBEAT_DEMO_EVENTS", "20"))
@@ -578,6 +656,7 @@ SCRIPT = [
     ("finished", 41207, dict(title="rate-limit-orbits", worked=412,
                              text="Done: the limiter has integration tests now. **18 pass**, and `/healthz` is exempt.")),
     ("waiting", 52011, dict(state="waiting", text="I need to run `npm run build` to check the bundle size. Allow it?")),
+    ("down", 0, dict(provider="agy", cwd=HOME + "/projects/orbit-api", tmux="", title="Settings page", text="It stopped without saying it was done.")),
     ("file", 0, dict(id="1a2b3c4d5e6f7a8b", name="orbit-latency.png", size=48213, sender="agents",
                      text="p95 latency before and after the limiter")),
     ("limit", 41388, dict(text="You've hit your usage limit. Try again at 4:10 PM.")),

@@ -401,6 +401,7 @@ const val CH_FINISHED = "finished"
 const val CH_WAITING = "waiting"
 const val CH_LIMIT = "limit"
 const val CH_FILES = "files"
+const val CH_DOWN = "down"
 const val CH_SESSIONS = "sessions"
 const val CH_WATCH = "watch"
 
@@ -413,6 +414,7 @@ fun alertFor(e: Event, server: String, home: String = ""): Alert? {
         "finished" -> Alert("$who finished in $where", text.ifEmpty { "Waiting for your next message on $server." }, CH_FINISHED, e.tmux.isNotEmpty())
         "waiting" -> Alert("$who needs you in $where", text.ifEmpty { "It's waiting for an answer on $server." }, CH_WAITING, e.tmux.isNotEmpty())
         "limit" -> Alert("$who hit its usage limit", "$where: ${text.ifEmpty { "Continue it in another agent from Idlebeat." }}", CH_LIMIT, false)
+        "down" -> Alert("${e.title.ifEmpty { who }} went down", text.ifEmpty { "It stopped before its work was done." }, CH_DOWN, false)
         "file" -> Alert("File from your agents: ${e.name}", text.ifEmpty { "Saved in the Idlebeat inbox on $server." }, CH_FILES, false)
         "note" -> Alert("Note from your agents", text, CH_FILES, false)
         "started" -> Alert("$who started in $where", tilde(e.cwd, home), CH_SESSIONS, false)

@@ -102,6 +102,10 @@ class Agent:
             mine = argv[0] == command or Path(script).name == command or any(m in script for m in self.markers)
         return mine and not (len(argv) > 1 and argv[1] in self.not_sessions)
 
+    def named(self, args):
+        """The conversation a command line names, '' when it names none."""
+        return ""
+
     def mode(self, args):
         """'headless' for one-shot runs, 'ide' for editor integrations, else 'interactive'. Only flags are looked at."""
         if args and args[0] in self.headless_commands:
@@ -187,6 +191,24 @@ class Agent:
 
     def running_subagents(self, ref):
         return 0
+
+    def subagents(self, ref):
+        """The subagents of a conversation, without reading all of it: dicts with id, description, model, status, last."""
+        return []
+
+    def about(self, row, ref):
+        """What only this CLI knows about a running session: dict(title, boss, aliases, account), all optional.
+        `boss` is the session it was started from, `account` dict(id, label, plan) whose usage it counts against."""
+        return {}
+
+    def accounts(self):
+        """The accounts this CLI knows by name: {id: e-mail}."""
+        return {}
+
+    def limits(self):
+        """What the CLI's own files say about its usage limit: dict(account, plan, at, windows), or None.
+        A window is dict(title, minutes, used in percent, resets_at)."""
+        return None
 
     def status(self, row):
         """The CLI's own word for a running session (busy, idle, or waiting for the user), None if it has none."""

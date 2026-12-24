@@ -113,13 +113,15 @@ fun BoardScreen(model: AppModel, server: String, resumed: Boolean) {
     var searching by rememberSaveable { mutableStateOf(false) }
     var stopping by remember { mutableStateOf<Session?>(null) }
     val earlier = board?.operator == true && model.views[server] == 1
+    val hierarchy = board?.operator == true && model.views[server] == 2
     val history = model.history(server)
 
     suspend fun refresh() {
         if (model.refresh(server) != null) updated = System.currentTimeMillis()
+        if (model.views[server] == 2) model.loadCrew(server)
         now = System.currentTimeMillis()
     }
-    LaunchedEffect(server, resumed) {
+    LaunchedEffect(server, resumed, hierarchy) {
         while (resumed) {
             refresh()
             Feeds.poll(context)
@@ -134,7 +136,7 @@ fun BoardScreen(model: AppModel, server: String, resumed: Boolean) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TopBar(model, server, board, error, updated, now)
-            if (board?.operator == true) Views(board.sessions.size, history.all, earlier) { model.views[server] = it }
+            if (board?.operator == true) Views(board.sessions.size, history.all, model.views[server] ?: 0) { model.views[server] = it }
             PullToRefreshBox(
                 isRefreshing = refreshing,
                 onRefresh = {
@@ -147,7 +149,8 @@ fun BoardScreen(model: AppModel, server: String, resumed: Boolean) {
                 },
                 modifier = Modifier.fillMaxSize(),
             ) {
-                if (earlier) HistoryList(model, server, board!!, history) { model.openPast(server, it) }
+                if (hierarchy) Hierarchy(model, server, board!!, now)
+                else if (earlier) HistoryList(model, server, board!!, history) { model.openPast(server, it) }
                 else LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
@@ -240,13 +243,13 @@ fun BoardScreen(model: AppModel, server: String, resumed: Boolean) {
 fun MenuItem(text: String, close: () -> Unit, color: androidx.compose.ui.graphics.Color = C.text, run: () -> Unit) =
     DropdownMenuItem({ Text(text, color = color) }, { close(); run() })
 
-/** Running or earlier sessions. */
+/** Running sessions, the hierarchy, or earlier sessions. */
 @Composable
-private fun Views(running: Int, earlier: Int, past: Boolean, pick: (Int) -> Unit) {
+private fun Views(running: Int, earlier: Int, shown: Int, pick: (Int) -> Unit) {
     Column {
         Row(Modifier.padding(horizontal = 8.dp)) {
-            listOf("Running" to running, "Earlier" to earlier).forEachIndexed { i, (name, n) ->
-                val on = past == (i == 1)
+            for ((i, name, n) in listOf(Triple(0, "Running", running), Triple(2, "Hierarchy", 0), Triple(1, "Earlier", earlier))) {
+                val on = shown == i
                 Column(
                     Modifier.clip(RoundedCornerShape(8.dp)).selectable(on, role = Role.Tab) { pick(i) }.width(IntrinsicSize.Max),
                 ) {

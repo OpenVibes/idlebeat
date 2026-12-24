@@ -195,4 +195,44 @@ class LogicTest {
         assertEquals(listOf("claude"), d.installed.map { it.id })
         assertTrue(d.agents.none { it.summarise })
     }
+
+    private val someone = Node("a", state = "working")
+
+    @Test fun hierarchyIsDrawnTeamsFirst() {
+        val nodes = listOf(Node("alone"), Node("m"), Node("lead", "m"), Node("w1", "lead"), Node("w2", "lead"), Node("last", "m"), Node("sub", "last", inside = true))
+        val crew = Crew(emptyList(), nodes, false, "", "")
+        val rows = twigs(crew)
+        assertEquals(listOf("m", "lead", "w1", "w2", "last", "sub", "alone"), rows.map { it.node.id })
+        assertEquals(listOf(0, 1, 2, 2, 1, 2, 0), rows.map { it.depth })
+        assertEquals(listOf(true), rows[2].rails)        // the manager's line goes on past the lead's workers
+        assertEquals(listOf(false), rows[5].rails)       // but not below its last one
+        assertEquals(listOf("m", "last", "sub", "alone"), twigs(crew, setOf("lead")).map { it.node.id }.filter { it != "lead" })
+        assertEquals(listOf("Manager", "Lead", "Worker", "Worker", "Subagent", ""), listOf("m", "lead", "w1", "last", "sub", "alone").map { roleOf(crew.node(it)!!, crew) })
+    }
+
+    @Test fun hierarchyStates() {
+        val empty = Limit(0.0, "Week", 0.0, false, true, 0.0, listOf(LimitWindow("Week", 0.0, 0.0)))
+        assertEquals("Working", stateWords(someone.copy(limit = empty)))
+        assertEquals("Out of limit", stateWords(someone.copy(state = "idle", limit = empty)))
+        assertEquals("Idle", stateWords(someone.copy(state = "idle", limit = empty.copy(old = true))))
+        assertEquals("Down", stateWords(someone.copy(state = "down", limit = empty)))
+        assertEquals("Another account (733d)", accountWords(someone.copy(accountId = "733d300f")))
+        assertEquals(listOf("in 1 min", "in 45 min", "in 5 h", "in 3 days"), listOf(5.0, 2700.0, 18000.0, 260000.0).map { until(it, 0.0) })
+    }
+
+    @Test fun hierarchyFromJson() {
+        val crew = CrewParse.crew(org.json.JSONObject("""{"devices":[{"id":"d1","name":"Tower","os":"linux","online":true,"glasses":[{"agent":"codex","plan":"Plus","left":13,
+            "window":"Week","source":"cli","windows":[{"title":"Week","left":13,"resets_at":99}]},{"agent":"agy","windows":[]}]}],
+            "nodes":[{"id":"x","boss":"","kind":"session","agent":"codex","state":"idle","device":"d1","local":true,"pid":7,"account":{"id":"","label":"a@b.c","plan":"Plus"},"limit":null}],
+            "juice":{"connected":false}}"""))
+        assertEquals(13.0, crew.computers[0].pots[0].limit!!.left, 0.0)
+        assertEquals(null, crew.computers[0].pots[1].limit)
+        assertEquals("a@b.c · Plus", accountWords(crew.nodes[0]))
+        assertEquals(1, crew.nodes.count { it.local && it.pid == 7 })
+    }
+
+    @Test fun downIsAnAlert() {
+        val e = Event(1, 0.0, "down", 0, "agy", "/x", "", "Settings page", "It stopped without saying it was done.", "", "")
+        assertEquals(Alert("Settings page went down", "It stopped without saying it was done.", CH_DOWN, false), alertFor(e, "Tower"))
+    }
 }

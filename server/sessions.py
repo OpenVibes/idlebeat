@@ -37,7 +37,7 @@ def target(name):
 
 def rows():
     found = inventory(linux())
-    panes, about = {}, {}
+    panes, about, roots = {}, {}, {}
     result = subprocess.run(["tmux", "list-panes", "-a", "-F",
                              "#{pane_tty}\t#{session_name}\t#{pane_pid}\t#{window_activity}\t#{pane_current_path}"],
                             capture_output=True, text=True, timeout=5)
@@ -45,6 +45,8 @@ def rows():
         tty, name, *rest = line.split("\t")
         panes[tty] = name
         about[name] = [tty] + rest
+        if rest and rest[0].isdigit():
+            roots[int(rest[0])] = name
     live = set(panes.values())
     with state.database() as db:
         owned = {r[0] for r in db.execute("SELECT name FROM managed")}
@@ -59,6 +61,8 @@ def rows():
     found += unseen(begun, owned, about, {panes.get(r["terminal"]) for r in found})
     for row in found:
         row["tmux"] = panes.get(row["terminal"], "")
+        # A one-shot run has no terminal to type into, and one in a sandbox no terminal at all: the tmux session it is in all the same.
+        row["pane"] = row["tmux"] or next((roots[p] for p in [row["pid"]] + row["parents"] if p in roots), "")
         row["managed"] = row["tmux"] in owned
         if row["tmux"]:
             row["where"] = "tmux"

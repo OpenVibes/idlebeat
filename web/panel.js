@@ -89,18 +89,22 @@ function renderMessages(box, convo, pending = []) {
 }
 
 /* ---------- opening and closing ---------- */
+const SIDES = ['panel', 'inboxPanel', 'agentsPanel', 'crewPanel'];
 function openSide(panel) {
-  for (const id of ['panel', 'inboxPanel', 'agentsPanel']) $(id).hidden = id !== panel;
+  if (panel !== 'crewPanel') { crewOpen = ''; markCrew(); }
+  for (const id of SIDES) $(id).hidden = id !== panel;
   if (panel !== 'panel') leavePanel();
   $('scrim').hidden = false;   // only drawn where the panel covers the list
   document.body.classList.add('panel-open');
 }
 function closeSides() {
   leavePanel();
-  for (const id of ['panel', 'inboxPanel', 'agentsPanel', 'scrim']) $(id).hidden = true;
+  for (const id of [...SIDES, 'scrim']) $(id).hidden = true;
+  crewOpen = '';
+  markCrew();
   document.body.classList.remove('panel-open');
 }
-const sideOpen = () => !$('panel').hidden || !$('inboxPanel').hidden || !$('agentsPanel').hidden;
+const sideOpen = () => SIDES.some(id => !$(id).hidden);
 function leavePanel() {
   clearInterval(cur.timer); clearInterval(cur.screenTimer);
   Object.assign(cur, {pid: 0, key: '', item: null, convo: null, mark: '', pending: []});

@@ -32,6 +32,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'r') { refresh(); if (view === 'past') loadPast(); }
   else if (e.key === 'n' && operator()) { e.preventDefault(); openLaunch(); }
   else if (e.key === 'h' && operator()) setView(view === 'past' ? 'now' : 'past');
+  else if (e.key === 't' && operator()) setView(view === 'crew' ? 'now' : 'crew');
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 

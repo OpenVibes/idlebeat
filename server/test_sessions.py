@@ -19,6 +19,7 @@ import sessions
 import state
 import test_agents
 import test_manager
+import transcript
 from agents.claude import Claude
 from agents.codex import Codex
 from agents.opencode import OpenCode
@@ -42,6 +43,47 @@ class Base(test_agents.Base):
         p.start()
         self.addCleanup(p.stop)
         return dict(dict(pid=42, provider="claude", cwd=self.cwd, age=60, tmux="claude-1", managed=True, terminal="", active=False), **extra)
+
+
+class SandboxTest(Base):
+    """In a sandbox with its own process numbers all sessions write the same ~/.claude/sessions/2.json."""
+
+    def write(self, session, start):
+        (self.home / ".claude/sessions").mkdir(parents=True, exist_ok=True)
+        (self.home / ".claude/sessions/2.json").write_text(json.dumps(dict(pid=2, sessionId=session, procStart=start, status="busy")))
+
+    def talk(self, session, at, entrypoint):
+        folder = self.home / ".claude/projects" / "-work"
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(at))
+        (folder / (session + ".jsonl")).write_text(json.dumps(dict(type="user", cwd="/work", entrypoint=entrypoint, timestamp=stamp, message=dict(role="user", content=session))) + "\n")
+
+    def proc(self, pid, age, mode="headless", **more):
+        return dict(dict(pid=pid, provider="claude", cwd="/work", age=age, mode=mode), **more)
+
+    def test_they_are_told_apart(self):
+        claude, now = agents.get("claude"), time.time()
+        with patch("sys.platform", "linux"), patch.object(transcript, "proc_start", side_effect=lambda pid: str(pid * 10)):
+            self.write("aaaaaaaa-1", "10")
+            self.assertEqual(claude.locate(self.proc(1, 50, "interactive")).session, "aaaaaaaa-1")
+            self.write("bbbbbbbb-2", "20")   # another one overwrites it
+            self.assertEqual(claude.locate(self.proc(1, 50, "interactive")).session, "aaaaaaaa-1")
+            self.assertIsNone(claude.status(self.proc(1, 50, "interactive")))
+            self.assertEqual(claude.status(self.proc(2, 50)), "busy")
+            # Never seen in the file: its command line, else the transcript that began when it did.
+            self.assertEqual(claude.locate(self.proc(3, 50, named="cccccccc-3")).session, "cccccccc-3")
+            self.talk("dddddddd-4", now - 40, "sdk-cli")
+            self.talk("eeeeeeee-5", now - 10, "sdk-cli")
+            self.talk("ffffffff-6", now - 30, "cli")
+            self.assertEqual([claude.locate(self.proc(p, age)).session for p, age in ((4, 41), (5, 11))], ["dddddddd-4", "eeeeeeee-5"])
+            self.assertEqual(claude.locate(self.proc(6, 90, "interactive")).session, "ffffffff-6")
+
+    def test_command_lines(self):
+        named = agents.get("claude").named
+        self.assertEqual(named(["-p", "--session-id", "aaaaaaaa-1"]), "aaaaaaaa-1")
+        self.assertEqual(named(["--resume=bbbbbbbb-2"]), "bbbbbbbb-2")
+        self.assertEqual(named(["--resume", "bbbbbbbb-2", "--fork-session"]), "")
+        self.assertEqual(named(["--resume"]), "")
 
 
 class OnwardTest(Base):

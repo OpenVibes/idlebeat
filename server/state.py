@@ -34,8 +34,21 @@ def folder():
     return STATE
 
 
+class _Closing(sqlite3.Connection):
+    """`with database() as db:` commits (or rolls back) and then closes the file.
+
+    sqlite3's own context manager only commits, so every request used to leave one file open; after
+    ~1000 the server hit the open-file limit and every call (MCP included) failed."""
+
+    def __exit__(self, *exc):
+        try:
+            return super().__exit__(*exc)
+        finally:
+            self.close()
+
+
 def database():
-    db = sqlite3.connect(folder() / "accounts.db")
+    db = sqlite3.connect(folder() / "accounts.db", factory=_Closing)
     db.execute("CREATE TABLE IF NOT EXISTS accounts (name TEXT PRIMARY KEY, role TEXT, digest TEXT UNIQUE)")
     db.execute("CREATE TABLE IF NOT EXISTS managed (name TEXT PRIMARY KEY)")
     db.execute("CREATE TABLE IF NOT EXISTS forks (name TEXT PRIMARY KEY, session TEXT)")

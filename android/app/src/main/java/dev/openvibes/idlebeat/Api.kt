@@ -104,6 +104,11 @@ class Api(val server: Server, private val key: String) {
     suspend fun compact(ref: Ref, writer: String, writing: Choice, reader: String, reading: Choice, note: String, stop: Boolean, cwd: String): String =
         call("/api/compact", JSONObject().about(ref).put("provider", writer).put(writing).put("note", note).put("stop", stop).put("cwd", cwd)
             .put("into", JSONObject().put("provider", reader).put(reading)), 30000).optJSONObject("job")?.optString("id").orEmpty()
+    suspend fun crew() = CrewParse.crew(call("/api/crew"))
+    /** Takes one agent out of the tree, or without an id everyone who is finished. */
+    suspend fun crewForget(id: String = "") { call("/api/crew/forget", if (id.isEmpty()) JSONObject().put("finished", true) else JSONObject().put("ref", id)) }
+    suspend fun crewMove(id: String, boss: String) { call("/api/crew/move", JSONObject().put("ref", id).put("boss", boss)) }
+    suspend fun crewJuice(url: String, key: String) { call("/api/crew/juice", JSONObject().put("url", url).put("key", key), 15000) }
     suspend fun seen() { call("/api/inbox/seen", JSONObject()) }
     suspend fun delete(id: String) { call("/api/inbox/delete", JSONObject().put("id", id)) }
 

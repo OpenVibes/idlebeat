@@ -22,7 +22,7 @@ import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
 const val ACCENT = 0xFFC6F36B.toInt()
-const val EXTRA_OPEN = "open"         // session | inbox | dashboard
+const val EXTRA_OPEN = "open"         // session | inbox | hierarchy | dashboard
 const val EXTRA_SERVER = "server"
 const val EXTRA_PID = "pid"
 const val EXTRA_REPLY = "reply"
@@ -40,6 +40,9 @@ object Notify {
             },
             NotificationChannel(CH_LIMIT, "Usage limits", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "A session stopped at its usage limit"
+            },
+            NotificationChannel(CH_DOWN, "Agent went down", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "An agent of the hierarchy stopped before its work was done"
             },
             NotificationChannel(CH_FILES, "Files and notes", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Files and notes your agents sent with Idlebeat's MCP tools"
@@ -66,6 +69,7 @@ object Notify {
 
     private fun idFor(server: Server, e: Event): Int =
         if (e.kind == "file" || e.kind == "note") ("${server.id}/item/${e.itemId}/${e.seq}").hashCode()
+        else if (e.kind == "down") ("${server.id}/down/${e.seq}").hashCode()
         else ("${server.id}/${e.pid}").hashCode()   // one notification per session: the newest news replaces the older
 
     fun event(context: Context, server: Server, e: Event, home: String = "") {
@@ -73,6 +77,7 @@ object Notify {
         val alert = alertFor(e, server.name, home) ?: return
         val id = idFor(server, e)
         val open = if (e.kind == "file" || e.kind == "note") openIntent(context, "inbox", server.id, 0, id)
+        else if (e.kind == "down") openIntent(context, "hierarchy", server.id, 0, id)
         else openIntent(context, "session", server.id, e.pid, id)
         val b = NotificationCompat.Builder(context, alert.channel)
             .setSmallIcon(R.drawable.ic_stat_idlebeat)

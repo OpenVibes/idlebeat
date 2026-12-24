@@ -155,7 +155,7 @@ class FeatureServerTest(test_manager.ServerTest):
         self.assertEqual((status, json.loads(body)["result"]["serverInfo"]["name"]), (200, "idlebeat"))
         self.assertEqual(self.request("/mcp", "agent", {"jsonrpc": "2.0", "method": "notifications/initialized"})[0], 202)
         names = [t["name"] for t in json.loads(self.request("/mcp", "agent", {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})[1])["result"]["tools"]]
-        self.assertEqual(names, ["send_file", "send_note"])
+        self.assertEqual(names, ["send_file", "send_note", "list_agents", "link_agent", "agent_done"])
         self.assertEqual(self.request("/mcp", "viewer", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})[0], 403)
         self.assertEqual(self.request("/api/sessions", "agent")[0], 401)   # an agent key can't read the dashboard
         call = {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "send_note", "arguments": {"text": "Build finished"}}}

@@ -54,6 +54,8 @@ fun Sheets(model: AppModel) {
                 is Sheet.SwitchModel -> SwitchModel(model, sheet)
                 is Sheet.Compact -> Compact(model, sheet)
                 is Sheet.EditAgent -> EditAgent(model, sheet)
+                is Sheet.Member -> Member(model, sheet)
+                is Sheet.Juice -> JuiceSheet(model, sheet)
             }
         }
     }

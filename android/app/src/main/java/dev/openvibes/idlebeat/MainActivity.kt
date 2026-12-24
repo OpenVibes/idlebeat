@@ -140,6 +140,7 @@ class MainActivity : ComponentActivity() {
                 model.sheet = Sheet.CarryOn(server, Ref(pid), other = true)
             }
             "inbox" -> { model.home(); model.replace(Screen.Board(server)); model.open(Screen.Inbox(server)) }
+            "hierarchy" -> { model.home(); model.replace(Screen.Board(server)); model.views[server] = 2 }
             "dashboard" -> { model.home(); model.replace(Screen.Board(server)) }
         }
     }
@@ -148,7 +149,7 @@ class MainActivity : ComponentActivity() {
      * Debug builds only, for layout checks against a throwaway server (the demo: 10.0.2.2:8841, key demo):
      *   adb shell am start -n dev.openvibes.idlebeat/.MainActivity --es test_server http://10.0.2.2:8841 --es test_key demo
      *       --es test_open <where>
-     * where: board, past, past:<key>, servers, agents, agent-form, chat:<pid>, terminal:<pid>, subs:<pid>, sub:<pid>:<id>, inbox, settings,
+     * where: board, hierarchy, hierarchy:<id>, juice, past, past:<key>, servers, agents, agent-form, chat:<pid>, terminal:<pid>, subs:<pid>, sub:<pid>:<id>, inbox, settings,
      *        new, carry-on:<pid>, switch:<pid>, compact:<pid>, add
      */
     private fun testHooks(intent: Intent) {
@@ -174,6 +175,8 @@ class MainActivity : ComponentActivity() {
                 model.views[server] = 1
                 if (parts.size > 1) model.open(Screen.Chat(server, Ref(key = open.substringAfter(':'))))
             }
+            "hierarchy" -> { model.views[server] = 2; if (parts.size > 1) model.sheet = Sheet.Member(server, parts[1]) }
+            "juice" -> { model.views[server] = 2; model.sheet = Sheet.Juice(server) }
             "chat" -> model.open(Screen.Chat(server, Ref(pid)))
             "terminal" -> model.open(Screen.Chat(server, Ref(pid), 1))
             "subs" -> model.open(Screen.Chat(server, Ref(pid), 2))

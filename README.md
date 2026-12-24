@@ -71,7 +71,7 @@ It recognises `claude`, `codex`, `gemini`, `agy` (Antigravity CLI) and `opencode
 
 **Android app:** add a server with its Tailscale address and a key, or open a pairing link (below). Keys are stored encrypted with Android's Keystore. Tap a session for its chat; long lists group by folder, filter by agent and search. **Settings** picks which notifications you get and how quickly (below).
 
-**Keyboard** (all clients): `/` search, `n` new session, `r` refresh, `Esc` close a panel.
+**Keyboard** (all clients): `/` search, `n` new session, `t` hierarchy, `r` refresh, `Esc` close a panel.
 
 ## Sessions
 
@@ -116,6 +116,30 @@ Each server keeps a short feed of what changed, `GET /api/events`: a session **f
 
 The Android app reads it in the background about every 15 minutes (Android decides the exact time), or every 15 seconds with **Live watch** on (an ongoing notification shows "2 working, 1 needs you, 4 idle"). Nothing goes through Google or any push service: the phone asks your server directly over Tailscale. **Reply** on a "finished" or "needs you" notification types your answer into the session, like the chat does.
 
+### Hierarchy
+
+When agents start other agents, the **Hierarchy** tab shows who works for whom, across computers. Every agent carries its state (working, needs you, idle, done, failed, down, out of limit, offline), its model, the computer and app it runs in, the account it is signed in with, and how much of that account's usage limit is left. Click one for its details, open its conversation, or change who it reports to.
+
+Links come from three places:
+
+- **By itself:** a session started from another session's shell, Claude Code's subagents, and sessions the Claude desktop app started from another one.
+- **From the agents:** the MCP tools `link_agent`, `list_agents` and `agent_done`.
+- **From your scripts:** the `crew` command on the server. A `--job` that disappears without saying it is done shows up as **down**, and your phone hears about it.
+
+```sh
+M=~/.local/share/idlebeat/server/manager.py
+python3 $M crew whoami                                     # the link of the agent that runs this, e.g. claude:<session id>
+python3 $M crew add tmux:map --boss claude:<session id> --name "Orbit map" --role Worker --task "Pan and zoom" --job
+python3 $M crew note tmux:map "Panning works, labels next"
+python3 $M crew done tmux:map --exit $?
+python3 $M crew list                                       # the tree, as text
+python3 $M crew name Tower                                 # what this computer is called
+```
+
+**Your Mac in the same tree:** control-click a server in the Mac app and choose **Show this Mac in its hierarchy**. While the app is open it then sends that server, every 10 seconds, the Mac's running agents with their titles, tasks, folders, accounts and limits. It is off until you turn it on, and nothing is sent to anyone else.
+
+**Limits** are what the CLIs last wrote to their own files (Claude Code and Codex). For live limits, and for the other CLIs, connect [Juice](https://github.com/OpenVibes/juice) with a key that can only read. Only operators see the hierarchy.
+
 ### Pairing a phone
 
 ```sh
@@ -126,7 +150,7 @@ prints a key and an `idlebeat://add?server=…&key=…` link. Turn the link into
 
 ### Files from your agents (MCP)
 
-Each server also speaks MCP (streamable HTTP) at `http://<server>:8840/mcp`, with two tools: `send_file` (a file, or a folder as a zip, up to 200 MB) and `send_note`. What agents send appears in the app's inbox, with a download link that is signed and expires after 15 minutes. **Request a file** in a chat asks the agent to use it.
+Each server also speaks MCP (streamable HTTP) at `http://<server>:8840/mcp`, with `send_file` (a file, or a folder as a zip, up to 200 MB), `send_note`, and the three [hierarchy](#hierarchy) tools. What agents send appears in the app's inbox, with a download link that is signed and expires after 15 minutes. **Request a file** in a chat asks the agent to use it.
 
 Register it with every CLI on the server in one go:
 
@@ -134,7 +158,7 @@ Register it with every CLI on the server in one go:
 python3 ~/.local/share/idlebeat/server/manager.py mcp-setup
 ```
 
-It creates an **agent** key (it can only send files and notes, nothing else) and adds the `idlebeat` MCP server to Claude Code, Gemini CLI and agy (`mcp add -s user`) and Codex (`~/.codex/config.toml`). Running it again rotates the key. Sessions started before that need a restart to see the tools.
+It creates an **agent** key (it can send files and notes and use the hierarchy tools, nothing else) and adds the `idlebeat` MCP server to Claude Code, Gemini CLI and agy (`mcp add -s user`) and Codex (`~/.codex/config.toml`). Running it again rotates the key. Sessions started before that need a restart to see the tools.
 
 Agents can only send files from inside the service user's home, never from hidden top-level folders (`~/.ssh`, `~/.config`…). If the server sandboxes agents with an allow list in `~/.config/agent-jail/allow`, only `~/Desktop` and the folders listed there are allowed. Received files are kept in `~/.local/state/idlebeat/inbox/` until you delete them.
 
@@ -161,7 +185,7 @@ Keys are per server and stored as SHA-256 digests. Create, rotate or revoke them
 ```sh
 python3 ~/.local/share/idlebeat/server/manager.py account phone --role viewer     # prints a new key once
 python3 ~/.local/share/idlebeat/server/manager.py account laptop --role operator  # same name again = rotate
-python3 ~/.local/share/idlebeat/server/manager.py account bot --role agent        # MCP only: send files and notes
+python3 ~/.local/share/idlebeat/server/manager.py account bot --role agent        # MCP only: files, notes, hierarchy
 python3 ~/.local/share/idlebeat/server/manager.py revoke phone
 ```
 
@@ -188,6 +212,7 @@ The real dashboard with made-up sessions that switch between working and idle, m
                                    ├─ launch.py, terminal.py: tmux; prompts are pasted into the pane
                                    ├─ compact.py: an agent writes the brief a new session starts from
  Agent CLIs ── POST /mcp ────────▶ ├─ inbox.py: files and notes from send_file / send_note
+                                   ├─ crew.py, limits.py: who started whom, on every computer (GET /api/crew)
                                    └─ events.py: what changed, for notifications (GET /api/events)
 ```
 

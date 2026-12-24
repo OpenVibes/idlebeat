@@ -12,6 +12,7 @@
 <script defer src="board.js"></script>
 <script defer src="history.js"></script>
 <script defer src="panel.js"></script>
+<script defer src="crew.js"></script>
 <script defer src="actions.js"></script>
 <script defer src="agents.js"></script>
 <script defer src="inbox.js"></script>
@@ -60,6 +61,7 @@
 
     <div class="views" id="views" role="tablist" hidden>
       <button type="button" role="tab" data-view="now" aria-selected="true">Running <span class="n" id="nowCount"></span></button>
+      <button type="button" role="tab" data-view="crew" aria-selected="false">Hierarchy <span class="n" id="crewCount"></span></button>
       <button type="button" role="tab" data-view="past" aria-selected="false">Earlier</button>
     </div>
 
@@ -76,6 +78,13 @@
       </div>
       <div id="rows" class="rows" aria-live="polite"></div>
       <div id="empty" class="empty" hidden></div>
+    </div>
+
+    <div id="crewView" hidden>
+      <div class="computers" id="computers"></div>
+      <div class="crew-bar"><p id="crewSource"></p><span id="crewActs"></span></div>
+      <div class="teams" id="teams"></div>
+      <div id="crewEmpty" class="empty" hidden></div>
     </div>
 
     <div id="pastView" hidden>
@@ -159,6 +168,17 @@
   </div>
 </aside>
 
+<aside class="panel" id="crewPanel" hidden aria-labelledby="cTitle">
+  <header class="p-head">
+    <span class="swatch big" id="cSwatch"></span>
+    <div class="p-titles"><h2 id="cTitle"></h2><p id="cSub"></p></div>
+    <div class="state" id="cState"><span class="bars"><i></i><i></i><i></i></span><span id="cStateWords"></span></div>
+    <button class="ghost icon" id="cClose" type="button" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+  </header>
+  <div class="p-body"><div id="crewAbout" class="about"></div></div>
+  <div class="p-actions" id="cActions"></div>
+</aside>
+
 <aside class="panel" id="inboxPanel" hidden aria-labelledby="iTitle">
   <header class="p-head">
     <div class="p-titles"><h2 id="iTitle">From your agents</h2><p>Files and notes agents sent with Idlebeat's MCP tools.</p></div>
@@ -215,6 +235,16 @@
     </div>
     <label class="field" id="compactNoteField"><span>What it must keep <em>optional</em></span><textarea id="compactNote" rows="2" placeholder="For example: the list of failing tests"></textarea></label>
     <div class="actions"><button class="ghost" value="cancel">Cancel</button><button class="primary" value="go">Compact</button></div>
+  </form>
+</dialog>
+
+<dialog id="juice">
+  <form method="dialog">
+    <h2>Live limits from Juice</h2>
+    <p class="muted">Juice reads how much of each agent’s usage limit is left, on every computer. Make a key with the scope “read” in its settings.</p>
+    <label class="field"><span>Juice server</span><input id="juiceUrl" autocomplete="off" spellcheck="false" placeholder="http://100.x.y.z:8980"></label>
+    <label class="field"><span>Key</span><input id="juiceKey" type="password" autocomplete="off" spellcheck="false" placeholder="juk_…"></label>
+    <div class="actions"><button class="ghost" value="cancel">Cancel</button><button class="ghost" value="off" id="juiceOff" formnovalidate>Disconnect</button><button class="primary" value="go">Connect</button></div>
   </form>
 </dialog>
 

@@ -9,6 +9,7 @@ A watcher thread scans the sessions every few seconds and turns state changes in
   ended     the session's process exited
   file      an agent sent a file (MCP send_file)
   note      an agent sent a note (MCP send_note)
+  down      an agent of the hierarchy stopped without finishing its work (see crew.py)
 
 Events live in memory only. Each server start gets a new boot id, so a client that sees a different
 boot id knows the numbering started over.

@@ -42,6 +42,15 @@ class ServerTest(unittest.TestCase):
             for role in ("viewer", "operator"):
                 db.execute("INSERT INTO accounts VALUES (?,?,?)", (role, role, state.digest(role)))
 
+    def test_database_closes_after_with(self):
+        # Leaving it open leaked one file per request until the server hit the open-file limit.
+        with state.database() as db:
+            db.execute("SELECT 1")
+        with self.assertRaises(state.sqlite3.ProgrammingError):
+            db.execute("SELECT 1")
+        state.setting("probe", "1")
+        self.assertEqual(state.setting("probe"), "1")
+
     def request(self, path, key="", payload=None):
         body = json.dumps(payload).encode() if payload is not None else b""
         method = "POST" if payload is not None else "GET"

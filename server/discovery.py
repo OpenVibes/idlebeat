@@ -32,9 +32,26 @@ def mode(tool, argv):
     return agent.mode(args) if agent else "interactive"
 
 
-def process(pid, parent, tool, cwd, terminal, age, sandboxed=False, where="", how="interactive", cpu=0.0, rss=0):
+def named(tool, argv):
+    """The conversation the command line names, '' when it names none."""
+    agent = agents.get(tool)
+    return agent.named(argv[1:]) if agent else ""
+
+
+def process(pid, parent, tool, cwd, terminal, age, sandboxed=False, where="", how="interactive", cpu=0.0, rss=0, above=(), parents=(), named=""):
     return dict(pid=pid, parent=parent, provider=tool, cwd=cwd, terminal=terminal, age=age, sandboxed=sandboxed,
-                where=where, mode=how, cpu=round(cpu, 1), rss=rss, active=cpu >= ACTIVE_CPU)
+                where=where, mode=how, cpu=round(cpu, 1), rss=rss, active=cpu >= ACTIVE_CPU, above=list(above), parents=list(parents), named=named)
+
+
+def ancestors(procs, pid, wanted=None):
+    """The processes above this one, nearest first; those in `wanted` are the agents that started an agent."""
+    out, seen = [], 0
+    pid = procs[pid][0] if pid in procs else 0
+    while pid in procs and pid > 1 and seen < 60:
+        if wanted is None or pid in wanted:
+            out.append(pid)
+        pid, seen = procs[pid][0], seen + 1
+    return out
 
 
 def namespace(path):
@@ -101,7 +118,7 @@ def linux(root=Path("/proc")):
                 terminal = ""
             agents.append(dict(pid=pid, parent=ppid, tool=tool, cwd=os.readlink(entry / "cwd"),
                                terminal=terminal if terminal.startswith("/dev/pts/") else "",
-                               age=max(0, int(uptime - int(stat[19]) / ticks)), mode=mode(tool, args),
+                               age=max(0, int(uptime - int(stat[19]) / ticks)), mode=mode(tool, args), named=named(tool, args),
                                rss=int(stat[21]) * page,
                                sandboxed=bool(own) and namespace(entry / "ns/mnt") not in (None, own)))
         except (OSError, ValueError, IndexError):
@@ -128,7 +145,7 @@ def linux(root=Path("/proc")):
                 except (OSError, ValueError, IndexError):
                     pass
             usage[a["pid"]] = max(0, total - first[a["pid"]]) / ticks / 0.25 * 100
-    rows = []
+    rows, known = [], {a["pid"] for a in agents}
     for a in agents:
         pid = a["pid"]
         total = cpu_ticks(subtree(children, pid))
@@ -141,7 +158,8 @@ def linux(root=Path("/proc")):
                 usage[pid] = 0.0
         _samples[pid] = (start, total, now)
         rows.append(process(pid, a["parent"], a["tool"], a["cwd"], a["terminal"], a["age"], a["sandboxed"],
-                            linux_host(procs, a["parent"]), a["mode"], usage[pid], a["rss"]))
+                            linux_host(procs, a["parent"]), a["mode"], usage[pid], a["rss"], ancestors(procs, pid, known),
+                            ancestors(procs, pid), a["named"]))
     for gone in set(_samples) - {a["pid"] for a in agents}:
         del _samples[gone]
     return rows
@@ -227,7 +245,7 @@ def mac():
             pass
         cpu = sum(procs[p][2] for p in subtree(children, pid) if p in procs)
         agents.append(process(pid, ppid, tool, "", tty if tty not in ("??", "-") else "", age, False,
-                              mac_host(procs, ppid), mode(tool, args), cpu, rss))
+                              mac_host(procs, ppid), mode(tool, args), cpu, rss, named=named(tool, args)))
     if agents:
         try:
             listing = output("/usr/sbin/lsof", "-a", "-d", "cwd", "-p", ",".join(str(a["pid"]) for a in agents), "-Fpn")
@@ -239,8 +257,9 @@ def mac():
                 current = int(line[1:])
             elif line.startswith("n") and current is not None:
                 cwd[current] = line[1:]
+        known = {a["pid"] for a in agents}
         for a in agents:
-            a["cwd"] = cwd.get(a["pid"], "")
+            a["cwd"], a["above"] = cwd.get(a["pid"], ""), ancestors(procs, a["pid"], known)
     return agents
 
 

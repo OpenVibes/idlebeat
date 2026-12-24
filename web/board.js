@@ -4,7 +4,7 @@ const MODES = {interactive: 'Interactive', headless: 'One-shot run', ide: 'Edito
 const HOLD = 20000;          // stay "Working" this long after the last busy sample, so the state doesn't flicker
 
 let loading = false, lastOk = 0, offline = false, firstPaint = true, layoutKey = '';
-let view = 'now';            // or 'past', see history.js
+let view = 'now';            // 'crew' (see crew.js) or 'past' (history.js)
 let agentFilter = localStorage.getItem('am.filter') || 'all';
 let grouping = localStorage.getItem('am.group') || 'folder';
 const rowEls = new Map();
@@ -30,6 +30,7 @@ function disconnect(message) {
   rowEls.clear();
   closeSides();
   forgetPast();
+  forgetCrew();
   $('rows').replaceChildren();
   $('board').hidden = $('conn').hidden = $('me').hidden = true;
   $('login').hidden = false;
@@ -86,10 +87,12 @@ function show() {
   if (!operator()) view = 'now';
   $('nowView').hidden = view !== 'now';
   $('pastView').hidden = view !== 'past';
+  $('crewView').hidden = view !== 'crew';
   set($('nowCount'), String(data.sessions.length));
   for (const b of $('views').children) b.setAttribute('aria-selected', String(b.dataset.view === view));
   render();
   if (view === 'past') renderPastHead();
+  if (view === 'crew') { renderCrewHead(); loadCrew(); }
   updateJobs();
   updateInbox();
   panelTick();
@@ -319,6 +322,7 @@ function setView(to) {
   if (!data) return;
   show();
   if (to === 'past') openPast();
+  if (to === 'crew') renderCrew();
   scrollTo({top: 0});
 }
 

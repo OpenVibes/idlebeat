@@ -7,6 +7,7 @@
   history.py        the sessions that have ended
   sessions.py       starting, switching, typing into and stopping sessions in tmux
   compact.py        compacting a session with any agent
+  crew.py           the hierarchy: who started whom, on every computer (limits.py: whose account, how much is left)
   api.py            the HTTP API and the dashboard
 """
 import argparse
@@ -28,10 +29,12 @@ import agents
 import api
 import compact
 import conversation
+import crew
 import events
 import sessions
 import state
 from discovery import output
+from launch import Refused
 
 
 def turn_detail(row):
@@ -49,7 +52,9 @@ def watch(interval=5):
     while True:
         try:
             found, summaries = sessions.rows(), compact.writing()
-            watcher.observe([r for r in found if r["mode"] != "headless" or (r["provider"], r["cwd"]) not in summaries])
+            found_here = [r for r in found if r["mode"] != "headless" or (r["provider"], r["cwd"]) not in summaries]
+            watcher.observe(found_here)
+            crew.scan(found_here, sessions.status)
             sessions.keep_screens(found)
         except Exception as e:   # never let one bad scan stop the feed
             print("watch: %s" % e, file=sys.stderr)
@@ -106,6 +111,28 @@ def pairing_link(key, port=8840):
     return "idlebeat://add?" + query
 
 
+def crew_command(args):
+    """For the scripts and agents that start other agents: say who reports to whom."""
+    try:
+        if args.do == "whoami":
+            print(crew.whoami(sessions.rows()))
+        elif args.do == "list":
+            crew.scan(sessions.rows(), sessions.status)
+            print(crew.outline())
+        elif args.do == "add":
+            print(crew.add(args.ref, args.boss, args.name, args.role, args.task, args.job)["id"])
+        elif args.do == "done":
+            crew.done(args.ref, args.exit == 0, args.note)
+        elif args.do == "note":
+            crew.say(args.ref, args.text)
+        elif args.do == "forget":
+            crew.forget([args.ref])
+        elif args.do == "name":
+            crew.rename(args.name)
+    except Refused as e:
+        sys.exit(e.why)
+
+
 def main():
     os.umask(0o077)
     cli = argparse.ArgumentParser(description="Idlebeat: the agents running on this computer, from your phone.")
@@ -120,6 +147,24 @@ def main():
     setup.add_argument("--name", default="agents")
     allow = sub.add_parser("custom-agents", help="Allow adding agent CLIs from the app on a server without agent-jail")
     allow.add_argument("value", choices=("on", "off"))
+    tree = sub.add_parser("crew", help="The hierarchy: say which agent started which").add_subparsers(dest="do", required=True)
+    tree.add_parser("list", help="Print the tree")
+    tree.add_parser("whoami", help="Print the link of the agent that runs this command")
+    new = tree.add_parser("add", help="Put an agent below another one")
+    new.add_argument("ref", help="tmux:<name>, pid:<number> or claude:<session id>")
+    new.add_argument("--boss", help="who it reports to, in the same form")
+    for name in ("name", "role", "task"):
+        new.add_argument("--" + name, default="")
+    new.add_argument("--job", action="store_true", help="It runs `crew done` when it is over: vanishing without that means it went down")
+    over = tree.add_parser("done", help="Say that a job is over")
+    over.add_argument("ref")
+    over.add_argument("--exit", type=int, default=0, help="Its exit code: anything but 0 is a failure")
+    over.add_argument("--note", default="")
+    note = tree.add_parser("note", help="One line on how it is going")
+    note.add_argument("ref")
+    note.add_argument("text")
+    tree.add_parser("forget", help="Take it out of the tree").add_argument("ref")
+    tree.add_parser("name", help="What this computer is called in the tree").add_argument("name")
     demo = sub.add_parser("demo", help="Run the dashboard with made-up sessions on 127.0.0.1")
     demo.add_argument("--port", type=int, default=8841)
     serve = sub.add_parser("serve")
@@ -128,6 +173,8 @@ def main():
     if args.command == "demo":
         import demo as demo_server
         return demo_server.serve(args.port)
+    if args.command == "crew":
+        return crew_command(args)
     if args.command == "mcp-setup":
         return mcp_setup(args.name)
     if args.command == "custom-agents":

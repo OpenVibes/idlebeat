@@ -80,6 +80,7 @@ class Agy(Agent):
     headless_flags = frozenset({"-p", "--print"})
     efforts = ("low", "medium", "high", "xhigh")
     can_resume = can_summarise = slow_models = True
+    not_sessions = frozenset({"models", "usage"})   # asked now and then by Idlebeat and by Juice
     compact_command = "/compact"
 
     def __init__(self):
