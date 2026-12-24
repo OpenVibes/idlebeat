@@ -14,11 +14,11 @@ $('refresh').onclick = () => {
   $('refresh').animate?.([{transform: 'rotate(0)'}, {transform: 'rotate(360deg)'}], {duration: motion ? 450 : 1, easing: 'ease'});
   refresh();
 };
-document.querySelectorAll('.seg button').forEach(b => {
+document.querySelectorAll('.seg [data-group]').forEach(b => {
   b.setAttribute('aria-pressed', String(b.dataset.group === grouping));
   b.onclick = () => {
     grouping = b.dataset.group; localStorage.setItem('am.group', grouping);
-    document.querySelectorAll('.seg button').forEach(o => o.setAttribute('aria-pressed', String(o === b)));
+    document.querySelectorAll('.seg [data-group]').forEach(o => o.setAttribute('aria-pressed', String(o === b)));
     render();
   };
 });

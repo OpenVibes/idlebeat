@@ -112,6 +112,11 @@ class Store(context: Context) {
 
     // ---------------------------------------------------------------- settings
 
+    /** The hierarchy as a list of cards instead of the chart. */
+    var crewAsList: Boolean
+        get() = prefs.getBoolean("crew.list", false)
+        set(on) = prefs.edit().putBoolean("crew.list", on).apply()
+
     fun notify(channel: String): Boolean = prefs.getBoolean("notify.$channel", channel != CH_SESSIONS)
     fun setNotify(channel: String, on: Boolean) = prefs.edit().putBoolean("notify.$channel", on).apply()
 

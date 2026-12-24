@@ -76,6 +76,51 @@ fun twigs(crew: Crew, folded: Set<String> = emptySet()): List<Twig> {
     return out
 }
 
+/** Where an agent sits in the chart, counted in slots from the left. [boss] is its boss's place in the list, -1 at the top. [more]: helpers folded into this one. */
+data class Seat(val node: Node, val x: Float, val depth: Int, val boss: Int, val more: Int = 0)
+
+private const val HELPERS = 8   // finished helpers of one agent that are shown before the rest is folded away
+
+/** A team as a chart: every agent gets a slot, and a boss sits above the middle of the team. The boss comes before its team in the list. */
+fun seats(crew: Crew, top: Node, folded: Set<String> = emptySet(), unfolded: Set<String> = emptySet()): List<Seat> {
+    val out = ArrayList<Seat>()
+    fun sit(n: Node, left: Float, depth: Int, boss: Int): Float {   // gives back how many slots it took
+        val me = out.size
+        out += Seat(n, left, depth, boss)
+        val kids = crew.children(n.id)
+        val over = kids.filter { it.over && crew.children(it.id).isEmpty() }
+        val hidden = when {
+            n.id in folded -> kids
+            over.size > HELPERS && n.id !in unfolded -> over.dropLast(2)
+            else -> emptyList()
+        }
+        var at = left
+        val centres = ArrayList<Float>()
+        for (k in kids - hidden.toSet()) {
+            val seat = out.size
+            at += sit(k, at, depth + 1, me)
+            centres += out[seat].x
+        }
+        if (hidden.isNotEmpty()) {
+            centres += at + .5f
+            out += Seat(n, at + .5f, depth + 1, me, if (n.id in folded) crew.below(n.id).size else hidden.size)
+            at += 1
+        }
+        out[me] = out[me].copy(x = if (centres.isEmpty()) left + .5f else (centres.first() + centres.last()) / 2)
+        return max(1f, at - left)
+    }
+    sit(top, 0f, 0, -1)
+    return out
+}
+
+/** How many slots wide a chart is. */
+fun width(seats: List<Seat>) = seats.maxOf { it.x } + .5f
+
+private val CLI_MARK = mapOf("claude" to "claude", "codex" to "openai", "gemini" to "gemini", "agy" to "gemini", "opencode" to "opencode")
+
+/** Whose model an agent runs: by the model's name, else by the CLI. */
+fun markOf(n: Node): Mark? = MARKS.values.firstOrNull { n.model.isNotEmpty() && it.models.containsMatchIn(n.model) } ?: MARKS[CLI_MARK[n.agent]]
+
 fun title(n: Node) = n.name.ifEmpty { n.task }.ifEmpty { agentName(n.agent) }
 
 /** Subagents live inside a session, so they don't make it a manager. */

@@ -235,4 +235,31 @@ class LogicTest {
         val e = Event(1, 0.0, "down", 0, "agy", "/x", "", "Settings page", "It stopped without saying it was done.", "", "")
         assertEquals(Alert("Settings page went down", "It stopped without saying it was done.", CH_DOWN, false), alertFor(e, "Tower"))
     }
+
+    @Test fun chartPutsABossAboveTheMiddle() {
+        val nodes = listOf(Node("m"), Node("lead", "m"), Node("w1", "lead"), Node("w2", "lead"), Node("w3", "lead"), Node("solo", "m"))
+        val crew = Crew(emptyList(), nodes, false, "", "")
+        val seats = seats(crew, nodes[0])
+        assertEquals(listOf("m" to 2.5f, "lead" to 1.5f, "w1" to .5f, "w2" to 1.5f, "w3" to 2.5f, "solo" to 3.5f), seats.map { it.node.id to it.x })
+        assertEquals(listOf(-1, 0, 1, 1, 1, 0), seats.map { it.boss })
+        assertEquals(4f, width(seats))
+        val small = seats(crew, nodes[0], folded = setOf("lead"))
+        assertEquals(listOf(0, 0, 3, 0), small.map { it.more })
+        assertEquals(2f, width(small))
+    }
+
+    @Test fun chartFoldsManyFinishedHelpers() {
+        val nodes = listOf(Node("m")) + (1..12).map { Node("h$it", "m", state = "done", inside = true) } + Node("busy", "m", state = "working")
+        val crew = Crew(emptyList(), nodes, false, "", "")
+        val seats = seats(crew, nodes[0])
+        assertEquals(10, seats.single { it.more > 0 }.more)
+        assertEquals(5, seats.size)   // the boss, two of the finished ones, the busy one, and the fold
+        assertEquals(14, seats(crew, nodes[0], unfolded = setOf("m")).size)
+    }
+
+    @Test fun marksFollowTheModel() {
+        fun mark(agent: String, model: String) = markOf(Node("x", agent = agent, model = model))?.name
+        assertEquals(listOf("Claude", "OpenAI", "Gemini", "Claude", "OpenCode", "DeepSeek", null),
+            listOf(mark("claude", ""), mark("codex", "GPT-6.3-Astra"), mark("agy", "Gemini 4 Neon"), mark("agy", "Claude Opus 5.5"), mark("opencode", "Big Pickle"), mark("opencode", "deepseek-v4"), mark("aider", "")))
+    }
 }

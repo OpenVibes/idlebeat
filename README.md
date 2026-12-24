@@ -118,7 +118,9 @@ The Android app reads it in the background about every 15 minutes (Android decid
 
 ### Hierarchy
 
-When agents start other agents, the **Hierarchy** tab shows who works for whom, across computers. Every agent carries its state (working, needs you, idle, done, failed, down, out of limit, offline), its model, the computer and app it runs in, the account it is signed in with, and how much of that account's usage limit is left. Click one for its details, open its conversation, or change who it reports to.
+When agents start other agents, the **Hierarchy** tab shows who works for whom, across computers. Every agent carries its state (working, needs you, idle, done, failed, down, out of limit, offline), its model, the computer and app it runs in, the account it is signed in with, and how much of that account's usage limit is left. Tap one for its details, open its conversation, or change who it reports to.
+
+The **chart** draws every agent as the mark of the company behind its model, with its team below it: the ring is its state, the small glass what is left of its limit, and dots run down the lines to whoever is working. **List** shows the same tree as cards with everything written out.
 
 Links come from three places:
 
@@ -249,4 +251,4 @@ site/     the website (GitHub Pages), no build step
 
 ## License
 
-MIT. Not affiliated with Anthropic, OpenAI, Google or OpenCode; Claude Code, Codex, Gemini, Antigravity and OpenCode are their owners' trademarks.
+MIT. Not affiliated with Anthropic, OpenAI, Google or OpenCode; Claude Code, Codex, Gemini, Antigravity and OpenCode are their owners' trademarks. The marks in the chart are from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT).

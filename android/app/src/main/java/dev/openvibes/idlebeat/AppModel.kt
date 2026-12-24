@@ -60,6 +60,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val crews = mutableStateMapOf<String, Crew>()
     val crewErrors = mutableStateMapOf<String, String>()
     var folded by mutableStateOf(emptySet<String>())
+    var unfolded by mutableStateOf(emptySet<String>())   // whose finished helpers are all shown
     /** Running sessions (0), earlier ones (1) or the hierarchy (2) on a server's board. */
     val views = mutableStateMapOf<String, Int>()
     private val histories = HashMap<String, HistoryState>()

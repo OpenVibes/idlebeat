@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dns
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -94,40 +96,66 @@ private val RAIL = 12.dp      // where a team's line runs, from the left edge of
 private val BEND = 25.dp      // the height at which a line reaches a card
 private val GAP = 10.dp
 
-/** Who works for whom, on every computer that reports to this server. */
+/** Who works for whom, on every computer that reports to this server: as a chart, or as a list of cards. */
 @Composable
 fun Hierarchy(model: AppModel, server: String, board: Dashboard, now: Long) {
     val crew = model.crews[server]
-    val folded = model.folded
     val scope = rememberCoroutineScope()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp)) {
-        item(key = "head") { Headline(crew, board) }
+    var asList by remember { mutableStateOf(model.store.crewAsList) }
+    val edge = Modifier.padding(horizontal = 16.dp)
+    fun open(n: Node) { model.sheet = Sheet.Member(server, n.id) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp)) {
+        item(key = "head") { Box(edge) { Headline(crew, board) } }
         val error = model.crewErrors[server]
-        if (error != null) item(key = "error") { Note(error) }
+        if (error != null) item(key = "error") { Box(edge) { Note(error) } }
         if (crew == null) return@LazyColumn
-        items(crew.computers, key = { "c:" + it.id }) { ComputerCard(it, crew, board, now) }
+        item(key = "look") {
+            Row(edge.fillMaxWidth().padding(bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Look(asList) { asList = it; model.store.crewAsList = it }
+                Spacer(Modifier.weight(1f))
+                if (crew.nodes.any { it.over && !it.inside }) TextButton(onClick = { scope.launch { model.change(server) { it.crewForget() } } }) {
+                    Text("Clear finished", color = C.muted, fontSize = 13.sp)
+                }
+            }
+        }
+        if (crew.nodes.isEmpty()) item(key = "empty") { Box(edge) { Note("No agents are running. Start one, and everyone it hands work to shows up below it.") } }
+        val tops = crew.children("")
+        val alone = tops.filter { crew.children(it.id).isEmpty() }
+        if (asList) {
+            for ((i, t) in twigs(crew, model.folded).withIndex()) {
+                if (t.depth == 0 && t.node == alone.firstOrNull()) item(key = "alone") { Alone(if (i == 0) 4.dp else 16.dp) }
+                else if (t.depth == 0 && i > 0 && t.node !in alone) item(key = "gap:" + t.node.id) { Spacer(Modifier.height(12.dp)) }
+                item(key = "n:" + t.node.id) { Box(edge) { TwigRow(t, crew, board) { open(t.node) } } }
+            }
+        } else {
+            for (t in tops - alone.toSet()) item(key = "t:" + t.id) {
+                TeamChart(t, crew, board, model.folded, model.unfolded, { if (it in model.folded) model.folded -= it else model.unfolded += it }, ::open)
+            }
+            if (alone.isNotEmpty()) item(key = "loners") { Column { Alone(6.dp); Loners(alone, crew, board, ::open) } }
+        }
+        item(key = "space") { Spacer(Modifier.height(18.dp)) }
+        items(crew.computers, key = { "c:" + it.id }) { Box(edge) { ComputerCard(it, crew, board, now) } }
         item(key = "source") {
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (!crew.juice) "Limits as the CLIs last wrote them" else crew.juiceError.ifEmpty { "Limits from Juice" }, color = C.faint, fontSize = 12.5.sp,
-                    modifier = Modifier.weight(1f))
-                if (crew.nodes.any { it.over && !it.inside }) TextButton(onClick = {
-                    scope.launch { model.change(server) { it.crewForget() } }
-                }) { Text("Clear finished", color = C.muted, fontSize = 13.sp) }
+            Row(edge.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (!crew.juice) "Limits as the CLIs last wrote them" else crew.juiceError.ifEmpty { "Limits from Juice" }, color = C.faint, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
                 TextButton(onClick = { model.sheet = Sheet.Juice(server) }) { Text(if (crew.juice) "Juice" else "Connect Juice", color = C.muted, fontSize = 13.sp) }
             }
         }
-        if (crew.nodes.isEmpty()) item(key = "empty") { Note("No agents are running. Start one, and everyone it hands work to shows up below it.") }
-        val rows = twigs(crew, folded)
-        var alone = false
-        rows.forEachIndexed { i, t ->
-            if (t.depth == 0 && crew.children(t.node.id).isEmpty() && !alone) {
-                alone = true
-                item(key = "alone") { Text("Working alone", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.padding(start = 4.dp, top = if (i == 0) 4.dp else 16.dp, bottom = 10.dp)) }
-            } else if (t.depth == 0 && i > 0 && !alone) item(key = "gap:" + t.node.id) { Spacer(Modifier.height(12.dp)) }
-            item(key = "n:" + t.node.id) {
-                TwigRow(t, crew, board) { model.sheet = Sheet.Member(server, t.node.id) }
-            }
-        }
+    }
+}
+
+@Composable
+private fun Alone(above: Dp) = Text("Working alone", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.padding(start = 20.dp, top = above, bottom = 12.dp))
+
+/** Chart or list. */
+@Composable
+private fun Look(asList: Boolean, pick: (Boolean) -> Unit) {
+    Row(Modifier.clip(RoundedCornerShape(10.dp)).background(C.panel).border(1.dp, C.line2, RoundedCornerShape(10.dp)).padding(3.dp)) {
+        for ((list, word) in listOf(false to "Chart", true to "List")) Text(
+            word, color = if (list == asList) C.text else C.muted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.clip(RoundedCornerShape(7.dp)).background(if (list == asList) C.line2 else C.panel).selectable(list == asList, role = Role.Tab) { pick(list) }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        )
     }
 }
 
@@ -331,7 +359,11 @@ fun Member(model: AppModel, sheet: Sheet.Member) {
             }
         },
     ) {
-        Row(Modifier.padding(vertical = 8.dp)) { Status(n) }
+        Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            MarkTile(n, board, 44.dp)
+            Spacer(Modifier.width(12.dp))
+            Status(n)
+        }
         for (words in listOf(n.task, n.note)) if (words.isNotEmpty() && words != title(n)) Text(words, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(bottom = 10.dp))
         Fact("Agent", listOf(agent.name, modelWords(n.model, n.effort)).filter { it.isNotEmpty() }.joinToString(" · "))
         if (computer != null) {

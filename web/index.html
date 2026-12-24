@@ -12,7 +12,9 @@
 <script defer src="board.js"></script>
 <script defer src="history.js"></script>
 <script defer src="panel.js"></script>
+<script defer src="marks.js"></script>
 <script defer src="crew.js"></script>
+<script defer src="chart.js"></script>
 <script defer src="actions.js"></script>
 <script defer src="agents.js"></script>
 <script defer src="inbox.js"></script>
@@ -81,10 +83,17 @@
     </div>
 
     <div id="crewView" hidden>
-      <div class="computers" id="computers"></div>
-      <div class="crew-bar"><p id="crewSource"></p><span id="crewActs"></span></div>
+      <div class="crew-bar">
+        <div class="seg" id="crewLook" role="group" aria-label="How to show the hierarchy">
+          <button type="button" data-look="chart" aria-pressed="true">Chart</button>
+          <button type="button" data-look="list" aria-pressed="false">List</button>
+        </div>
+        <span id="crewActs"></span>
+      </div>
       <div class="teams" id="teams"></div>
       <div id="crewEmpty" class="empty" hidden></div>
+      <div class="computers" id="computers"></div>
+      <p class="crew-source" id="crewSource"></p>
     </div>
 
     <div id="pastView" hidden>
@@ -170,7 +179,7 @@
 
 <aside class="panel" id="crewPanel" hidden aria-labelledby="cTitle">
   <header class="p-head">
-    <span class="swatch big" id="cSwatch"></span>
+    <span class="disc" id="cMark"></span>
     <div class="p-titles"><h2 id="cTitle"></h2><p id="cSub"></p></div>
     <div class="state" id="cState"><span class="bars"><i></i><i></i><i></i></span><span id="cStateWords"></span></div>
     <button class="ghost icon" id="cClose" type="button" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>

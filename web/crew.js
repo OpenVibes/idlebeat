@@ -10,7 +10,7 @@ const unfolded = new Set(), folded = new Set();
 
 function forgetCrew() {
   crew = null; crewKey = crewOpen = crewError = ''; crewAt = 0;
-  cardEls.clear(); unfolded.clear(); folded.clear();
+  cardEls.clear(); unfolded.clear(); folded.clear(); forgetChart();
   $('teams').replaceChildren(); $('computers').replaceChildren();
 }
 async function loadCrew() {
@@ -144,22 +144,25 @@ function crewState(box, word, n) {
   set(word, stateWords(n));
 }
 
+/* Who is drawn below an agent: whoever is at work first, and helpers that are finished get folded away when there are many. */
+function shownBelow(n) {
+  const kids = childrenOf(n.id);
+  if (folded.has(n.id)) {
+    const all = below(n), busyOnes = all.filter(k => k.state === 'working').length;
+    return {kids: [], more: all.length, words: plural(all.length, 'agent', 'agents') + (busyOnes ? ', ' + busyOnes + ' working' : ''), show: () => folded.delete(n.id)};
+  }
+  const over = kids.filter(k => OVER.includes(k.state) && !childrenOf(k.id).length), hide = over.length > FOLDED && !unfolded.has(n.id) ? new Set(over.slice(0, over.length - 2)) : new Set();
+  return {kids: kids.filter(k => !hide.has(k)), more: hide.size, words: hide.size + ' more, finished', show: () => unfolded.add(n.id)};
+}
 /* An agent and everyone below it. */
 function branch(n, depth) {
   const box = el('div', 'branch ' + n.state), kids = childrenOf(n.id);
   box.dataset.id = n.id;
   box.append(cardFor(n));
   if (!kids.length) return box;
-  const list = el('div', 'kids');
-  if (folded.has(n.id)) {
-    const all = below(n), busyOnes = all.filter(k => k.state === 'working').length;
-    list.append(foldButton(plural(all.length, 'agent', 'agents') + (busyOnes ? ', ' + busyOnes + ' working' : ''), () => folded.delete(n.id)));
-  } else {
-    // Whoever is at work first; helpers that are finished get folded away when there are many.
-    const over = kids.filter(k => OVER.includes(k.state) && !childrenOf(k.id).length), hide = over.length > FOLDED && !unfolded.has(n.id) ? new Set(over.slice(0, over.length - 2)) : new Set();
-    for (const k of kids) if (!hide.has(k)) list.append(branch(k, depth + 1));
-    if (hide.size) list.append(foldButton(hide.size + ' more, finished', () => unfolded.add(n.id)));
-  }
+  const list = el('div', 'kids'), shown = shownBelow(n);
+  for (const k of shown.kids) list.append(branch(k, depth + 1));
+  if (shown.more) list.append(foldButton(shown.words, shown.show));
   box.append(list);
   return box;
 }
@@ -197,6 +200,12 @@ function renderCrew() {
   $('computers').replaceChildren(...crew.devices.map(computerCard));
   renderSource();
   for (const id of [...cardEls.keys()]) if (!nodeById(id)) cardEls.delete(id);
+  $('teams').classList.toggle('charts', crewLook === 'chart');
+  if (crewLook === 'chart') renderChart(teams);
+  else renderList(teams);
+  if (crewOpen && !$('crewPanel').hidden) nodeById(crewOpen) ? renderNode() : closeSides();
+}
+function renderList(teams) {
   // Built again only when somebody comes, goes or moves. Else the cards change where they are.
   const key = JSON.stringify([crew.nodes.map(n => [n.id, n.boss, OVER.includes(n.state)]), [...folded], [...unfolded]]);
   if (key !== crewKey) {
@@ -217,7 +226,6 @@ function renderCrew() {
     cardFor(n);
     for (const s of Object.keys(STATES)) b.classList.toggle(s, s === n.state);
   }
-  if (crewOpen && !$('crewPanel').hidden) nodeById(crewOpen) ? renderNode() : closeSides();
 }
 function renderSource() {
   const j = crew.juice, over = crew.nodes.some(n => OVER.includes(n.state) && n.kind === 'session'), acts = $('crewActs');
@@ -248,7 +256,10 @@ function openJuice() {
 }
 
 /* ---------- one agent ---------- */
-function markCrew() { for (const [id, x] of cardEls) x.card.classList.toggle('current', id === crewOpen); }
+function markCrew() {
+  for (const [id, x] of cardEls) x.card.classList.toggle('current', id === crewOpen);
+  for (const [id, x] of faces) x.face.classList.toggle('current', id === crewOpen);
+}
 function openNode(id) {
   if (!nodeById(id)) return;
   crewOpen = id;
@@ -267,7 +278,7 @@ function fact(name, value, extra) {
 }
 function renderNode() {
   const n = nodeById(crewOpen), a = agent(n.agent), d = deviceOf(n), box = $('crewAbout');
-  $('cSwatch').style.background = a.color;
+  $('cMark').replaceChildren(markOf(n));
   set($('cTitle'), titleOf(n));
   set($('cSub'), [roleOf(n), d?.name].filter(Boolean).join(' · '));
   crewState($('cState'), $('cStateWords'), n);
