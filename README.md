@@ -31,12 +31,15 @@ You start Claude Code in one project, Codex in another, a one-shot run over SSH,
 - **Model and effort**: switch either in a running session; the conversation stays.
 - **Any agent CLI**: OpenCode is built in, and you can add others (Qwen Code, Copilot CLI, Aider, your own…) from the app.
 - **Chat** with a session: open it to read your prompts and its replies (tool steps folded), send the next prompt, or watch its terminal and press keys.
+- **Hierarchy**: which agent works for which, across computers, as a chart with every agent's state, model, account and usage limit. Managers can keep it themselves [through MCP](#hierarchy).
 - **Subagents**: see what a Claude Code session handed off, which are still running, and read each one's own conversation.
 - **Files from your agents**: an MCP server on each machine lets agents send you a file, a folder or a note; it shows up in the app's inbox.
 - **Continue anywhere**: when a session hits its usage limit, fork it in the same CLI with the full conversation, or hand it over to another CLI. **Export** any session as Markdown.
-- **Account keys** per server: viewers can look, operators can also chat, start and stop, agent keys can only send files.
+- **Account keys** per server: viewers can look, operators can also chat, start and stop, agent keys can only send files and keep the hierarchy.
 
 It recognises `claude`, `codex`, `gemini`, `agy` (Antigravity CLI) and `opencode`, including npm launchers, the Claude desktop app's sessions and editor integrations, plus the CLIs you add yourself.
+
+![The Hierarchy tab: a manager, its leads and their workers as a tree, and one agent's details with its account and limits](site/assets/shots/hierarchy-agent.png)
 
 <p align="center">
   <img src="site/assets/shots/chat.png" width="49%" alt="A session open beside the list: prompts, replies and a message box">
@@ -52,16 +55,17 @@ It recognises `claude`, `codex`, `gemini`, `agy` (Antigravity CLI) and `opencode
 | | |
 |---|---|
 | **Mac app** | `Idlebeat-mac.dmg` from [Releases](https://github.com/OpenVibes/idlebeat/releases/latest). macOS 14+, Apple silicon and Intel. Shows **This Mac** with no setup, plus any servers you add. Ad-hoc signed, not notarised: right-click → Open the first time. |
-| **Android app** | `Idlebeat-android.apk` from [Releases](https://github.com/OpenVibes/idlebeat/releases/latest). Native (Kotlin + Jetpack Compose, 3 MB, Android 10+): every server's sessions, running and earlier, chat, models, compaction, terminal, subagents, files, and **notifications** when an agent finishes, needs you, hits a limit or sends a file. Reply right from the notification. |
+| **Android app** | `Idlebeat-android.apk` from [Releases](https://github.com/OpenVibes/idlebeat/releases/latest). Native (Kotlin + Jetpack Compose, 3 MB, Android 10+): every server's sessions, running and earlier, the hierarchy, chat, models, compaction, terminal, subagents, files, and **notifications** when an agent finishes, needs you, hits a limit or sends a file. Reply right from the notification. |
 | **Browser** | Open `http://<server tailscale ip>:8840` on any device in your tailnet. |
 
 <p align="center">
   <img src="site/assets/shots/android-board.png" width="24%" alt="The Android app: agents on a server, grouped by folder">
+  <img src="site/assets/shots/android-hierarchy.png" width="24%" alt="The hierarchy on the phone: a manager, its leads and their workers">
   <img src="site/assets/shots/android-chat.png" width="24%" alt="A chat with a Claude Code session on the phone">
   <img src="site/assets/shots/android-history.png" width="24%" alt="Earlier sessions on the phone">
-  <img src="site/assets/shots/android-model.png" width="24%" alt="Changing a session's model and effort on the phone">
 </p>
 <p align="center">
+  <img src="site/assets/shots/android-model.png" width="24%" alt="Changing a session's model and effort on the phone">
   <img src="site/assets/shots/android-compact.png" width="24%" alt="Compacting a session on the phone">
   <img src="site/assets/shots/android-handoff.png" width="24%" alt="Continuing a session in another agent on the phone">
   <img src="site/assets/shots/android-notification.png" width="24%" alt="Notifications: an agent needs you, one finished, one hit its usage limit, a file arrived">

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Idlebeat · the heartbeat of every coding agent, on every machine</title>
-<meta name="description" content="See every Claude Code, Codex, Gemini CLI, Antigravity and OpenCode session on your Mac and servers, running or finished. Chat with them from your phone, switch models, compact them, carry on in another agent. Self-hosted, over Tailscale.">
+<meta name="description" content="See every Claude Code, Codex, Gemini CLI, Antigravity and OpenCode session on your Mac and servers, running or finished, and which agent works for which. Chat with them from your phone, switch models, compact them, carry on in another agent. Self-hosted, over Tailscale.">
 <meta name="theme-color" content="#0b0c0f">
 <meta property="og:title" content="Idlebeat">
 <meta property="og:description" content="The heartbeat of every coding agent, on every machine. Self-hosted, over Tailscale.">
@@ -20,6 +20,7 @@
   <a class="logo" href="#top"><img src="assets/icon.svg" alt="" width="26" height="26"><span>Idlebeat</span></a>
   <nav aria-label="Sections">
     <a href="#film">Film</a>
+    <a href="#hierarchy">Hierarchy</a>
     <a href="#features">Features</a>
     <a href="#screens">Screens</a>
     <a href="#how">How it works</a>
@@ -36,9 +37,9 @@
   <section class="hero">
     <canvas id="field" aria-hidden="true"></canvas>
     <div class="hero-copy">
-      <p class="pill reveal"><span class="live-dot"></span>Open source · self-hosted · v0.6.0</p>
+      <p class="pill reveal"><span class="live-dot"></span>Open source · self-hosted · v0.8.0</p>
       <h1 class="reveal">Every <span class="swap" id="swap" aria-live="off">Claude Code</span><br>session, on every machine.</h1>
-      <p class="lede reveal">Idlebeat finds the coding agents running on your Mac and your servers, lets you chat with them from your phone, taps you on the shoulder when one finishes or needs you, and lets any agent pick up where another left off, even weeks later. Your machines, your tailnet, no cloud.</p>
+      <p class="lede reveal">Idlebeat finds the coding agents running on your Mac and your servers, shows who works for whom, lets you chat with them from your phone, taps you on the shoulder when one finishes or needs you, and lets any agent pick up where another left off, even weeks later. Your machines, your tailnet, no cloud.</p>
       <div class="ctas reveal">
         <a class="btn primary magnetic" href="https://github.com/OpenVibes/idlebeat/releases/latest/download/Idlebeat-mac.dmg">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 8.4c0-1.6 1.3-2.3 1.4-2.4-.8-1.1-1.9-1.3-2.3-1.3-1-.1-1.9.6-2.4.6s-1.3-.6-2.1-.6C4.7 4.7 3.6 5.3 3 6.4c-1.3 2.2-.3 5.5.9 7.3.6.9 1.3 1.8 2.2 1.8.9 0 1.2-.6 2.3-.6s1.3.6 2.2.6c.9 0 1.5-.9 2.1-1.8.7-1 .9-1.9 1-2-.1 0-1.5-.6-1.5-3.3zM9.6 3.6c.5-.6.8-1.4.7-2.2-.7 0-1.5.5-2 1.1-.4.5-.8 1.3-.7 2.1.8 0 1.5-.4 2-1z"/></svg>
@@ -112,6 +113,22 @@
     <div class="stat reveal"><b data-count="0">0</b><p>clouds between you and your agents</p></div>
   </section>
 
+  <!-- hierarchy -->
+  <section class="section" id="hierarchy">
+    <p class="kicker reveal">Hierarchy</p>
+    <h2 class="reveal">Agents hire agents. See who works for whom.</h2>
+    <p class="section-lede reveal">A manager hands work to leads, they hand it to workers, on more than one computer. Idlebeat draws the whole team as one tree: who is working, who is stuck, who went down. Tap an icon for the rest.</p>
+    <div class="org reveal" id="org">
+      <div class="org-chart" id="orgChart" role="group" aria-label="Example team: tap an agent for its details"></div>
+      <div class="org-card" id="orgCard" aria-live="off"></div>
+    </div>
+    <div class="points">
+      <div class="point reveal"><b>The agents keep it true.</b> One MCP call puts a manager's team on the server, others update it. Nothing has to be open on the computer they run on.</div>
+      <div class="point reveal"><b>Watched, not just told.</b> Sessions the server can see are shown as they are. An agent that only reports itself and falls silent shows as “No word”, then as down.</div>
+      <div class="point reveal"><b>With every limit.</b> Model, app, computer, account and how much of its usage limit is left. Connect <a href="https://juice.servewell.site/">Juice</a> for live ones.</div>
+    </div>
+  </section>
+
   <!-- features -->
   <section class="section" id="features">
     <p class="kicker reveal">What you get</p>
@@ -141,7 +158,7 @@
       <article class="card tilt reveal" style="--c: var(--accent)">
         <div class="ic"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg></div>
         <h3>Keys, not passwords</h3>
-        <p>Each server issues its own account keys: viewers look, operators chat, start and stop, agents only send files. Revoke one and it stops working on the next request.</p>
+        <p>Each server issues its own account keys: viewers look, operators chat, start and stop, agents only send files and keep their own hierarchy. Revoke one and it stops working on the next request.</p>
       </article>
       <article class="card tilt reveal" style="--c: var(--claude)">
         <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></div>
@@ -187,6 +204,7 @@
     <h2 class="reveal">One dashboard. Mac, phone or any browser.</h2>
     <div class="filter reveal" role="tablist" aria-label="Screens">
       <button role="tab" aria-selected="true" data-shot="dashboard">Dashboard</button>
+      <button role="tab" aria-selected="false" data-shot="hierarchy">Hierarchy</button>
       <button role="tab" aria-selected="false" data-shot="chat">Chat</button>
       <button role="tab" aria-selected="false" data-shot="history">Earlier sessions</button>
       <button role="tab" aria-selected="false" data-shot="compact">Compact</button>
@@ -196,12 +214,14 @@
       <button role="tab" aria-selected="false" data-shot="inbox">Files</button>
       <button role="tab" aria-selected="false" data-shot="handoff">Continue</button>
       <button role="tab" aria-selected="false" data-shot="phone">Android</button>
+      <button role="tab" aria-selected="false" data-shot="phone-hierarchy">Android, hierarchy</button>
       <button role="tab" aria-selected="false" data-shot="phone-history">Android, earlier</button>
       <button role="tab" aria-selected="false" data-shot="notify">Notifications</button>
       <button role="tab" aria-selected="false" data-shot="new-session">New session</button>
     </div>
     <div class="shots reveal">
       <figure class="shot show" data-shot="dashboard"><img src="assets/shots/dashboard.png" alt="The dashboard: eight agents on demo-server, grouped by project folder, each with its model and how full its context is" loading="lazy" width="2664" height="1742"></figure>
+      <figure class="shot" data-shot="hierarchy"><img src="assets/shots/hierarchy-agent.png" alt="The Hierarchy tab: a team of agents as a tree, each with its model maker's mark, and one agent's details with its account and limits" loading="lazy" width="2664" height="1742"></figure>
       <figure class="shot" data-shot="chat"><img src="assets/shots/chat.png" alt="A Claude Code session open beside the list: the user's prompts, the agent's replies and a message box" loading="lazy" width="2664" height="1742"></figure>
       <figure class="shot" data-shot="history"><img src="assets/shots/history.png" alt="Earlier sessions: every conversation the agents on this server have kept, newest first" loading="lazy" width="2664" height="1742"></figure>
       <figure class="shot" data-shot="compact"><img src="assets/shots/compact.png" alt="Compacting a session: choose which agent writes the brief, which one carries on, and their models" loading="lazy" width="2664" height="1742"></figure>
@@ -210,8 +230,9 @@
       <figure class="shot" data-shot="subagents"><img src="assets/shots/subagents.png" alt="The Subagents tab: one subagent done, one running, with their task and model" loading="lazy" width="2664" height="1742"></figure>
       <figure class="shot" data-shot="inbox"><img src="assets/shots/inbox.png" alt="Files and notes agents sent with Idlebeat's MCP tools, with Download buttons" loading="lazy" width="2664" height="1742"></figure>
       <figure class="shot" data-shot="handoff"><img src="assets/shots/handoff.png" alt="Continuing a Codex session that hit its usage limit in Claude Code" loading="lazy" width="2664" height="1742"></figure>
-      <figure class="shot phone" data-shot="phone"><div class="phone-frame"><img src="assets/shots/android-board.png" alt="The Android app: agents on a server, grouped by folder, working or idle" loading="lazy" width="720" height="1606"></div></figure>
-      <figure class="shot phone" data-shot="phone-history"><div class="phone-frame"><img src="assets/shots/android-history.png" alt="Earlier sessions in the Android app, with search and how full each one's context got" loading="lazy" width="720" height="1606"></div></figure>
+      <figure class="shot phone" data-shot="phone"><div class="phone-frame"><img src="assets/shots/android-board.png" alt="The Android app: agents on a server, grouped by folder, working or idle" loading="lazy" width="720" height="1560"></div></figure>
+      <figure class="shot phone" data-shot="phone-hierarchy"><div class="phone-frame"><img src="assets/shots/android-hierarchy.png" alt="The hierarchy in the Android app: a manager, its leads and their workers, each marked working, down, out of limit or needs you" loading="lazy" width="720" height="1560"></div></figure>
+      <figure class="shot phone" data-shot="phone-history"><div class="phone-frame"><img src="assets/shots/android-history.png" alt="Earlier sessions in the Android app, with search and how full each one's context got" loading="lazy" width="720" height="1560"></div></figure>
       <figure class="shot phone" data-shot="notify"><div class="phone-frame"><img src="assets/shots/android-notification.png" alt="Android notifications: an agent needs you, one finished, one hit its usage limit, a file arrived" loading="lazy" width="720" height="1607"></div></figure>
       <figure class="shot" data-shot="new-session"><img src="assets/shots/new-session.png" alt="Starting a new session: pick an agent, its model and effort, and a folder" loading="lazy" width="2664" height="1742"></figure>
     </div>
@@ -278,7 +299,7 @@
   <section class="final">
     <h2 class="reveal">Know what your agents are up to.</h2>
     <div class="ctas reveal">
-      <a class="btn primary magnetic" href="https://github.com/OpenVibes/idlebeat/releases/latest">Download v0.6.0</a>
+      <a class="btn primary magnetic" href="https://github.com/OpenVibes/idlebeat/releases/latest">Download v0.8.0</a>
       <a class="btn ghost" href="https://github.com/OpenVibes/idlebeat">Star on GitHub</a>
     </div>
   </section>
@@ -286,7 +307,7 @@
 
 <footer class="foot">
   <div class="logo"><img src="assets/icon.svg" alt="" width="20" height="20"><span>Idlebeat</span></div>
-  <p>MIT licensed. Part of <a href="https://github.com/OpenVibes">OpenVibes</a>. Not affiliated with Anthropic, OpenAI, Google or OpenCode.</p>
+  <p>MIT licensed. Part of <a href="https://github.com/OpenVibes">OpenVibes</a>. Not affiliated with Anthropic, OpenAI, Google or OpenCode, whose marks are their own (drawn by <a href="https://github.com/lobehub/lobe-icons">Lobe Icons</a>, MIT).</p>
   <a href="https://github.com/OpenVibes/idlebeat">GitHub</a>
 </footer>
 </body>

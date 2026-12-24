@@ -188,6 +188,32 @@ svg { flex: none; }
 .wire path { fill: none; stroke: var(--line-2); stroke-width: 2; stroke-dasharray: 4 8; vector-effect: non-scaling-stroke; }
 .wire .pulse { stroke: var(--accent); stroke-dasharray: 60 940; animation: flow 3.2s linear infinite; }
 @keyframes flow { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
+/* the example team */
+.org { margin-top: 44px; display: grid; grid-template-columns: minmax(0, 1fr) 320px; border: 1px solid var(--line-2); border-radius: 20px; background: rgba(13, 15, 19, .7); overflow: hidden; }
+.org-chart { position: relative; height: 440px; margin: 14px 26px; }
+.org-chart > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.org-line, .org-dot { fill: none; stroke: var(--line-2); stroke-width: 1.5; transition: stroke .4s; }
+.org-line.working { stroke: rgba(198, 243, 107, .5); } .org-line.waiting { stroke: #ffbd55; } .org-line.down { stroke: #ff6b5e; }
+.org-dot { stroke: none; } .org-dot.working { stroke: var(--accent); stroke-width: 5; stroke-linecap: round; stroke-dasharray: .01 200; animation: org-run 2.2s linear infinite; }
+@keyframes org-run { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }
+.org-chart button { position: absolute; width: 104px; margin-left: -52px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; display: grid; justify-items: center; }
+.org-ring { border-radius: calc(var(--s) * .29); outline: 2px solid transparent; outline-offset: 3px; transition: outline-color .4s, transform .3s var(--ease); }
+.org-mark { width: var(--s); height: var(--s); border-radius: 29%; display: grid; place-items: center; transition: opacity .4s, filter .4s; }
+.org-mark svg { width: 58%; fill: currentColor; }
+.org-chart button:hover .org-ring { transform: translateY(-3px); }
+.org-chart button:focus-visible { outline: none; } .org-chart button:focus-visible .org-ring, .org-chart button[aria-pressed="true"]:not(.working, .waiting, .down) .org-ring { outline-color: var(--muted); }
+.org-chart b { margin-top: 9px; font-size: 14px; font-weight: 640; line-height: 18px; } .org-chart small { font-size: 12.5px; line-height: 16px; color: var(--faint); }
+.org-chart .working .org-ring { outline-color: var(--accent); } .org-chart .working small { color: var(--accent); }
+.org-chart .waiting .org-ring { outline-color: #ffbd55; } .org-chart .waiting small { color: #ffbd55; }
+.org-chart .down .org-ring { outline-color: #ff6b5e; } .org-chart .down .org-mark { filter: grayscale(1); opacity: .75; } .org-chart .down small { color: #ff6b5e; }
+.org-chart .starting .org-mark, .org-chart .done .org-mark { opacity: .42; filter: saturate(.6); } .org-chart .starting b, .org-chart .done b { color: var(--muted); }
+.org-card { padding: 26px 24px; border-left: 1px solid var(--line-2); background: var(--panel); }
+.org-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; } .org-head b { font-size: 21px; letter-spacing: -.02em; }
+.org-state { font-size: 13.5px; color: var(--muted); } .org-state.working { color: var(--accent); } .org-state.waiting { color: #ffbd55; } .org-state.down { color: #ff6b5e; }
+.org-card p { margin: 8px 0 18px; color: var(--muted); font-size: 15px; min-height: 48px; }
+.org-card dl { margin: 0; display: grid; grid-template-columns: 92px 1fr; font-size: 14.5px; } .org-card dt, .org-card dd { margin: 0; padding: 10px 0; border-top: 1px solid var(--line); } .org-card dt { color: var(--faint); }
+.org-limit { margin-top: 18px; display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; font-size: 13.5px; color: var(--muted); } .org-limit i { grid-area: 2 / 1 / 3 / 3; height: 8px; border-radius: 4px; background: var(--line-2); overflow: hidden; } .org-limit em { display: block; height: 100%; border-radius: 4px; background: var(--claude); transition: width .5s var(--ease); }
+.points a { color: var(--text); }
 .points { margin-top: 24px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .point { color: var(--muted); font-size: 15px; padding: 4px 4px 0; }
 .point b { color: var(--text); }
@@ -228,12 +254,14 @@ svg { flex: none; }
   .gh { margin-left: auto; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .cards { grid-template-columns: 1fr 1fr; }
+  .org { grid-template-columns: minmax(0, 1fr); } .org-card { border-left: 0; border-top: 1px solid var(--line-2); } .org-card p { min-height: 0; }
   .flow, .points, .try { grid-template-columns: minmax(0, 1fr); }
   .wire { display: none; }
   .m-row { grid-template-columns: 1.2fr 1fr .5fr; }
   .m-place { display: none; }
 }
 @media (max-width: 600px) {
+  .org-chart { margin: 14px 12px; } .org-chart button { width: 74px; margin-left: -37px; } .org-chart b { font-size: 12.5px; } .org-chart small { font-size: 11.5px; }
   .hero { padding-top: 120px; gap: 44px; }
   .cards { grid-template-columns: 1fr; }
   .stats { grid-template-columns: 1fr 1fr; padding-top: 56px; }
